@@ -267,9 +267,15 @@ func layoutSizing(_ size: UInt8, _ body: [ParseNode], _ options: LayoutOptions) 
         }
 
     // KaTeX `Options.havingSize`: inner is built in `this.style.text()` (≥ textstyle).
-    let innerOpts = options.with(style: options.style.textEquivalent)
+    // Keep the requested size as absolute layout state so nested sizing resets
+    // replace, rather than compound with, the surrounding explicit size.
+    let currentMultiplier = options.sizeMultiplier * options.explicitSizeMultiplier
+    let innerOpts =
+        options
+        .with(style: options.style.textEquivalent)
+        .with(explicitSizeMultiplier: multiplier)
     let inner = layoutExpression(body, innerOpts, isRealGroup: true)
-    let ratio = multiplier / options.sizeMultiplier
+    let ratio = multiplier / currentMultiplier
     if abs(ratio - 1.0) < 0.001 {
         return inner
     }
