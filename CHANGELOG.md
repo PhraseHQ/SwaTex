@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Deployment floors for watchOS and tvOS are lowered to watchOS 10 and tvOS 17
+  (were 11 and 18). `Synchronization.Mutex` was the API that set them; both
+  targets now use an internal `Locked` wrapper around `NSLock` instead, with
+  the same `withLock` shape. iOS, macOS and visionOS floors are unchanged.
+  An `NSLock` does not donate a blocked caller's quality of service to the
+  lock holder the way `Mutex` does; no benchmark of the difference was run.
+
 ## 0.6.0 — 2026-11-08
 
 Correctness release. Array layout now resolves every column and vertical

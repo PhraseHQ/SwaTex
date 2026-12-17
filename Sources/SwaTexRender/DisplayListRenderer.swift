@@ -2,7 +2,6 @@ import CoreGraphics
 import CoreText
 import Foundation
 import SwaTex
-import Synchronization
 
 /// Options controlling display-list rendering.
 public struct RenderOptions: Sendable {
@@ -341,7 +340,7 @@ public enum DisplayListRenderer {
     // color, so a tiny shared cache (CGColor is immutable and thread-safe)
     // turns this into a dictionary hit. Bounded: pathological color churn
     // (e.g. per-glyph rainbow) clears rather than grows.
-    private static let colorCache = Mutex<[SwaTex.Color: CGColor]>([:])
+    private static let colorCache = Locked<[SwaTex.Color: CGColor]>([:])
 
     static func cgColor(_ color: SwaTex.Color) -> CGColor {
         colorCache.withLock { cache in
