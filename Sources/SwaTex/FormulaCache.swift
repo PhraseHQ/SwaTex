@@ -1,5 +1,3 @@
-import Synchronization
-
 /// Process-wide LRU cache for parsed + laid-out formulas.
 ///
 /// Real applications (editors, chat, note apps) render the same formulas many
@@ -8,7 +6,7 @@ import Synchronization
 /// hit costs a dictionary lookup (~100 ns). This is the single biggest
 /// performance lever for production use.
 ///
-/// Thread-safe (`Mutex`), bounded, and keyed by the full render-relevant
+/// Thread-safe (`Locked`), bounded, and keyed by the full render-relevant
 /// input: (latex, style, color). Concurrent misses of the same key are
 /// single-flighted: one caller computes, the rest wait for its result —
 /// so a batch containing duplicates does each unique formula once.
@@ -36,7 +34,7 @@ public final class FormulaCache: Sendable {
     /// on `gate` and read the finished result. By construction the slot is
     /// always filled by the time a follower can acquire the lock.
     final class Flight: Sendable {
-        let gate = Mutex<Result<DisplayList, ParseError>?>(nil)
+        let gate = Locked<Result<DisplayList, ParseError>?>(nil)
     }
 
     struct Storage {
@@ -48,13 +46,13 @@ public final class FormulaCache: Sendable {
         var computes: UInt64 = 0
     }
 
-    let storage: Mutex<Storage>
+    let storage: Locked<Storage>
     private let capacity: Int
 
     public init(capacity: Int = 1024) {
         precondition(capacity > 0)
         self.capacity = capacity
-        self.storage = Mutex(Storage())
+        self.storage = Locked(Storage())
     }
 
     /// Cache statistics (hits, misses) — useful for tuning capacity.
@@ -147,8 +145,7 @@ public final class FormulaCache: Sendable {
     /// the full computation. For a synchronous API that is the floor: any
     /// correct wait strategy blocks the calling thread, and pre-single-flight
     /// behavior pinned the same threads doing N redundant computes instead
-    /// of one. `Mutex` additionally donates blocked callers' QoS to the
-    /// leader; a non-blocking follower path would require an async surface.
+    /// of one. A non-blocking follower path would require an async surface.
     func lead(_ key: Key) -> Result<DisplayList, ParseError> {
         let flight = Flight()
         return flight.gate.withLock { slot in

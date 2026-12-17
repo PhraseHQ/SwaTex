@@ -84,8 +84,8 @@ the engine + SVG with zero platform dependencies:
 Or in Xcode: **File → Add Package Dependencies…** and paste
 `https://github.com/PhraseHQ/SwaTex.git`.
 
-Requires Xcode 16.3+ to build; deploys to iOS 18 / macOS 15 / tvOS 18 /
-watchOS 11 / visionOS 2.
+Requires Xcode 16.3+ to build; deploys to iOS 18 / macOS 15 / tvOS 17 /
+watchOS 10 / visionOS 2.
 
 ## Usage
 
@@ -163,17 +163,18 @@ commands in [BENCHMARKS.md](BENCHMARKS.md):
 ## Requirements
 
 - Builds with Swift 6.1+ (Xcode 16.3+); consuming apps can use any Swift language mode
-- Deploys to iOS 18 / macOS 15 / tvOS 18 / watchOS 11 / visionOS 2
-  (floor set by `Synchronization.Mutex`)
+- Deploys to iOS 18 / macOS 15 / tvOS 17 / watchOS 10 / visionOS 2
+  (the iOS, macOS and visionOS floors were set by `Synchronization.Mutex`, which the package
+  no longer uses; those three were not lowered or tested below their current values)
 
 ## Known limitations
 
 - `\includegraphics` is not supported (the one missing entry of KaTeX's
   1008; KaTeX itself gates it behind `trust`). The four `\html*` commands
   render their content but drop DOM-only attributes.
-- Deployment floors are iOS 18 / macOS 15 / tvOS 18 / watchOS 11 /
-  visionOS 2 (`Synchronization.Mutex`). Apps targeting older OS versions
-  cannot adopt SwaTex yet.
+- Deployment floors are iOS 18 / macOS 15 / tvOS 17 / watchOS 10 /
+  visionOS 2. The package has an internal `Locked` wrapper (an `NSLock`) instead of
+  `Synchronization.Mutex`, so watchOS 10 and tvOS 17 can adopt it.
 - Deliberate, documented divergences favor KaTeX over other engines:
   size units accept ASCII digits only (KaTeX's JS `\d`; Rust/Swift regex
   `\d` also accept Unicode digits), and tokenization steps by Unicode

@@ -1,7 +1,6 @@
 import CoreText
 import Foundation
 import SwaTex
-import Synchronization
 
 // CTFont is documented thread-safe (Core Text Programming Guide: "All
 // individual functions in Core Text are thread-safe. Font objects (CTFont,
@@ -18,9 +17,8 @@ extension CTFont: @unchecked @retroactive Sendable {}
 public final class KaTeXFontProvider: Sendable {
     public static let shared = KaTeXFontProvider()
 
-    /// Unit-size font cache. `Mutex` from Synchronization gives cheap,
-    /// Sendable-checked exclusive access.
-    private let cache = Mutex<[FontId: CTFont]>([:])
+    /// Unit-size font cache. `Locked` gives cheap, Sendable-checked exclusive access.
+    private let cache = Locked<[FontId: CTFont]>([:])
 
     /// Sized-font cache keyed by (font, exact size bits). Creating a CTFont
     /// per glyph draw (`CTFontCreateCopyWithAttributes`) dominated the native
@@ -29,7 +27,7 @@ public final class KaTeXFontProvider: Sendable {
         var font: FontId
         var sizeBits: UInt64
     }
-    private let sizedCache = Mutex<[SizedKey: CTFont]>([:])
+    private let sizedCache = Locked<[SizedKey: CTFont]>([:])
 
     /// Glyph-ID cache: (font, scalar) → CGGlyph. Glyph IDs are
     /// size-independent, so one lookup serves every size. `nil` value is
@@ -39,7 +37,7 @@ public final class KaTeXFontProvider: Sendable {
         var font: FontId
         var scalar: UInt32
     }
-    private let glyphCache = Mutex<[GlyphKey: CGGlyph]>([:])
+    private let glyphCache = Locked<[GlyphKey: CGGlyph]>([:])
 
     private init() {}
 
