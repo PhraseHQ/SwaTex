@@ -135,7 +135,9 @@ func layoutExpression(
             let mu =
                 prevMiddle || curMiddle
                 ? 0.0
-                : atomSpacing(prev, cur, tight: options.style.isTight)
+                : atomSpacing(
+                    prev, cur, tight: options.style.isTight,
+                    mediumMu: options.mediumMathSpaceMu, thickMu: options.thickMathSpaceMu)
             if mu > 0 {
                 children.append(.kern(muToEm(mu, quad: options.metrics.quad)))
             }

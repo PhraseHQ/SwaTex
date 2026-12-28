@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Opt-in `LayoutOptions.withFixedMathSpacing(mediumMu:thickMu:)` for the
+  natural widths of automatically inserted medium and thick inter-atom
+  gaps. Default spacing, tight math styles, and explicit skips are unchanged.
+
 ## 0.6.0 — 2026-11-08
 
 Correctness release. Array layout now resolves every column and vertical

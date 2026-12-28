@@ -49,9 +49,16 @@ private let tightSpacingTable: [[Double]] = [
 ///
 /// `tight` should be true for script and scriptscript styles.
 /// Returns the spacing in mu units (1mu = 1/18 em).
-func atomSpacing(_ left: MathClass, _ right: MathClass, tight: Bool) -> Double {
+func atomSpacing(
+    _ left: MathClass, _ right: MathClass, tight: Bool,
+    mediumMu: Double = 4, thickMu: Double = 5
+) -> Double {
     let table = tight ? tightSpacingTable : spacingTable
-    return table[left.rawValue][right.rawValue]
+    switch table[left.rawValue][right.rawValue] {
+    case 4: return mediumMu
+    case 5: return thickMu
+    case let mu: return mu
+    }
 }
 
 /// Convert mu to em. 1mu = 1/18 em (at the current style's quad width).
