@@ -115,7 +115,7 @@ enum MhChemActions {
                 .object([
                     "type_": .string("state of aggregation"),
                     "p1": .array(
-                        try MhChemEngine.goMachine(data, input: tokenString(m), machine: "o")),
+                        try buffer.run(data, input: tokenString(m), machine: "o")),
                 ])
             ]
         case ("ce", "comma"):
@@ -123,7 +123,7 @@ enum MhChemActions {
         case ("ce", "oxidation-output"):
             var v: [MhChemValue] = [.string("{")]
             v.append(
-                contentsOf: try MhChemEngine.goMachine(
+                contentsOf: try buffer.run(
                     data, input: tokenString(m), machine: "oxidation"))
             v.append(.string("}"))
             return v
@@ -137,8 +137,8 @@ enum MhChemActions {
             return [
                 .object([
                     "type_": .string("frac-ce"),
-                    "p1": .array(try MhChemEngine.goMachine(data, input: parts[0], machine: "ce")),
-                    "p2": .array(try MhChemEngine.goMachine(data, input: parts[1], machine: "ce")),
+                    "p1": .array(try buffer.run(data, input: parts[0], machine: "ce")),
+                    "p2": .array(try buffer.run(data, input: parts[1], machine: "ce")),
                 ])
             ]
         case ("ce", "overset-output"), ("ce", "underset-output"), ("ce", "underbrace-output"):
@@ -157,8 +157,8 @@ enum MhChemActions {
             return [
                 .object([
                     "type_": .string(ty),
-                    "p1": .array(try MhChemEngine.goMachine(data, input: parts[0], machine: "ce")),
-                    "p2": .array(try MhChemEngine.goMachine(data, input: parts[1], machine: "ce")),
+                    "p1": .array(try buffer.run(data, input: parts[0], machine: "ce")),
+                    "p2": .array(try buffer.run(data, input: parts[1], machine: "ce")),
                 ])
             ]
         case ("ce", "color-output"):
@@ -173,7 +173,7 @@ enum MhChemActions {
                     "type_": .string("color"),
                     "color1": .string(parts[0]),
                     "color2": .array(
-                        try MhChemEngine.goMachine(data, input: parts[1], machine: "ce")),
+                        try buffer.run(data, input: parts[1], machine: "ce")),
                 ])
             ]
         case ("ce", "operator"):
@@ -192,7 +192,7 @@ enum MhChemActions {
                 .object([
                     "type_": .string("state of aggregation subscript"),
                     "p1": .array(
-                        try MhChemEngine.goMachine(data, input: tokenString(m), machine: "o")),
+                        try buffer.run(data, input: tokenString(m), machine: "o")),
                 ])
             ]
         case ("pq", "color-output"), ("bd", "color-output"):
@@ -205,7 +205,7 @@ enum MhChemActions {
                     "type_": .string("color"),
                     "color1": .string(parts[0]),
                     "color2": .array(
-                        try MhChemEngine.goMachine(data, input: parts[1], machine: sm)),
+                        try buffer.run(data, input: parts[1], machine: sm)),
                 ])
             ]
 
@@ -232,9 +232,9 @@ enum MhChemActions {
             return [.object(["type_": .string("commaDecimal")])]
 
         case ("pu", "enumber"):
-            return try puEnumber(data, m)
+            return try puEnumber(data, buffer, m)
         case ("pu", "number^"):
-            return try puNumberPow(data, m)
+            return try puNumberPow(data, buffer, m)
         case ("pu", "space"):
             return [.object(["type_": .string("pu-space-1")])]
         case ("pu", "output"):
@@ -440,13 +440,13 @@ enum MhChemActions {
                 buffer.p = nil
             }
 
-            let a = try MhChemEngine.goMachine(data, input: buffer.a ?? "", machine: "a")
-            let b = try MhChemEngine.goMachine(data, input: buffer.b ?? "", machine: "bd")
-            let p = try MhChemEngine.goMachine(data, input: buffer.p ?? "", machine: "pq")
-            let o = try MhChemEngine.goMachine(data, input: buffer.o ?? "", machine: "o")
-            let q = try MhChemEngine.goMachine(data, input: buffer.q ?? "", machine: "pq")
+            let a = try buffer.run(data, input: buffer.a ?? "", machine: "a")
+            let b = try buffer.run(data, input: buffer.b ?? "", machine: "bd")
+            let p = try buffer.run(data, input: buffer.p ?? "", machine: "pq")
+            let o = try buffer.run(data, input: buffer.o ?? "", machine: "o")
+            let q = try buffer.run(data, input: buffer.q ?? "", machine: "pq")
             let dSm = dType == "oxidation" ? "oxidation" : "bd"
-            let d = try MhChemEngine.goMachine(data, input: buffer.d ?? "", machine: dSm)
+            let d = try buffer.run(data, input: buffer.d ?? "", machine: dSm)
 
             var chem: [(String, MhChemValue)] = [
                 ("type_", .string("chemfive")),
@@ -469,22 +469,22 @@ enum MhChemActions {
             let rd = buffer.rd ?? ""
             let rdAst: [MhChemValue]
             if rdt == "M" {
-                rdAst = try MhChemEngine.goMachine(data, input: rd, machine: "tex-math")
+                rdAst = try buffer.run(data, input: rd, machine: "tex-math")
             } else if rdt == "T" {
                 rdAst = [.object(["type_": .string("text"), "p1": .string(rd)])]
             } else {
-                rdAst = try MhChemEngine.goMachine(data, input: rd, machine: "ce")
+                rdAst = try buffer.run(data, input: rd, machine: "ce")
             }
 
             let rqt = buffer.rqt
             let rq = buffer.rq ?? ""
             let rqAst: [MhChemValue]
             if rqt == "M" {
-                rqAst = try MhChemEngine.goMachine(data, input: rq, machine: "tex-math")
+                rqAst = try buffer.run(data, input: rq, machine: "tex-math")
             } else if rqt == "T" {
                 rqAst = [.object(["type_": .string("text"), "p1": .string(rq)])]
             } else {
-                rqAst = try MhChemEngine.goMachine(data, input: rq, machine: "ce")
+                rqAst = try buffer.run(data, input: rq, machine: "ce")
             }
 
             let node = MhChemValue.object([
@@ -500,6 +500,7 @@ enum MhChemActions {
 
     private static func puEnumber(
         _ data: MhChemData,
+        _ buffer: MhChemBuffer,
         _ m: MhChemMatchToken
     ) throws(MhChemError) -> [MhChemValue] {
         guard case .a(let parts) = m else {
@@ -514,13 +515,13 @@ enum MhChemActions {
         }
         if parts.count > 1, !parts[1].isEmpty {
             ret.append(
-                contentsOf: try MhChemEngine.goMachine(data, input: parts[1], machine: "pu-9,9"))
+                contentsOf: try buffer.run(data, input: parts[1], machine: "pu-9,9"))
             if parts.count > 2 {
                 let p2 = parts[2]
                 if !p2.isEmpty {
                     if p2.contains(",") || p2.contains(".") {
                         ret.append(
-                            contentsOf: try MhChemEngine.goMachine(
+                            contentsOf: try buffer.run(
                                 data, input: p2, machine: "pu-9,9"))
                     } else {
                         ret.append(.string(p2))
@@ -551,6 +552,7 @@ enum MhChemActions {
 
     private static func puNumberPow(
         _ data: MhChemData,
+        _ buffer: MhChemBuffer,
         _ m: MhChemMatchToken
     ) throws(MhChemError) -> [MhChemValue] {
         guard case .a(let parts) = m else {
@@ -565,7 +567,7 @@ enum MhChemActions {
         }
         if parts.count > 1 {
             ret.append(
-                contentsOf: try MhChemEngine.goMachine(data, input: parts[1], machine: "pu-9,9"))
+                contentsOf: try buffer.run(data, input: parts[1], machine: "pu-9,9"))
         }
         if parts.count > 2 {
             ret.append(.string("^{\(parts[2])}"))
@@ -598,8 +600,8 @@ enum MhChemActions {
 
         let res: [MhChemValue]
         if !qv.isEmpty {
-            let b5d = try MhChemEngine.goMachine(data, input: d, machine: "pu")
-            let b5q = try MhChemEngine.goMachine(data, input: qv, machine: "pu")
+            let b5d = try buffer.run(data, input: d, machine: "pu")
+            let b5q = try buffer.run(data, input: qv, machine: "pu")
             if buffer.o == "//" {
                 res = [
                     .object(["type_": .string("pu-frac"), "p1": .array(b5d), "p2": .array(b5q)])
@@ -615,7 +617,7 @@ enum MhChemActions {
                 res = v
             }
         } else {
-            res = try MhChemEngine.goMachine(data, input: d, machine: "pu-2")
+            res = try buffer.run(data, input: d, machine: "pu-2")
         }
         buffer.clearAll()
         return res
@@ -630,7 +632,7 @@ enum MhChemActions {
             buffer.rm = nil
             if let mrm = (try? MhChemPatterns.matchPattern(data, "{(...)}", rm)) ?? nil {
                 if mrm.remainder.isEmpty, case .s(let inner) = mrm.token {
-                    res = try MhChemEngine.goMachine(data, input: inner, machine: "pu")
+                    res = try buffer.run(data, input: inner, machine: "pu")
                 } else if mrm.remainder.isEmpty {
                     // INTENTIONALLY UNCOVERED (defensive guard KEEP): the
                     // `{(...)}` pattern is a part2-less findObserveGroups,
@@ -760,18 +762,18 @@ enum MhChemActions {
         case "rm":
             return [.object(["type_": .string("rm"), "p1": .string(matchStr(m) ?? "")])]
         case "text":
-            return try MhChemEngine.goMachine(data, input: tokenString(m), machine: "text")
+            return try buffer.run(data, input: tokenString(m), machine: "text")
         case "{text}":
             var v: [MhChemValue] = [.string("{")]
             v.append(
-                contentsOf: try MhChemEngine.goMachine(data, input: tokenString(m), machine: "text")
+                contentsOf: try buffer.run(data, input: tokenString(m), machine: "text")
             )
             v.append(.string("}"))
             return v
         case "tex-math":
-            return try MhChemEngine.goMachine(data, input: tokenString(m), machine: "tex-math")
+            return try buffer.run(data, input: tokenString(m), machine: "tex-math")
         case "tex-math tight":
-            return try MhChemEngine.goMachine(
+            return try buffer.run(
                 data, input: tokenString(m), machine: "tex-math tight")
         case "bond":
             let kind = spec.option?.asString ?? matchStr(m) ?? "-"
@@ -782,11 +784,11 @@ enum MhChemActions {
             }
             return [.object(["type_": .string("color0"), "color": .string(v.first ?? "")])]
         case "ce":
-            return try MhChemEngine.goMachine(data, input: tokenString(m), machine: "ce")
+            return try buffer.run(data, input: tokenString(m), machine: "ce")
         case "1/2":
             return halfAction(m)
         case "9,9":
-            return try MhChemEngine.goMachine(data, input: tokenString(m), machine: "9,9")
+            return try buffer.run(data, input: tokenString(m), machine: "9,9")
         case "operator":
             let kind = spec.option?.asString ?? matchStr(m) ?? ""
             return [.object(["type_": .string("operator"), "kind_": .string(kind)])]

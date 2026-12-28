@@ -5,10 +5,31 @@ import SwaTex
 import UniformTypeIdentifiers
 
 /// Render LaTeX / display lists to `CGImage` and PNG data.
+///
+/// Rasterization returns nil for invalid scales, dimensions over 32,768
+/// pixels per side, or more than 16,777,216 pixels in total.
 public enum ImageRenderer {
+    private static func bitmap(
+        for list: DisplayList, options: RenderOptions, displayScale: CGFloat
+    ) -> CGContext? {
+        let metrics = DisplayListRenderer.metrics(for: list, options: options)
+        guard options.fontSize.isFinite, options.fontSize > 0, options.padding.isFinite,
+            let size = metrics.pixelSize(at: displayScale),
+            let ctx = CGContext(
+                data: nil, width: size.width, height: size.height,
+                bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        ctx.scaleBy(x: displayScale, y: displayScale)
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldAntialias(true)
+        return ctx
+    }
+
     /// Render a display list and encode PNG in one pass.
     ///
-    /// Uses ``FastPNGEncoder`` (Accelerate + libcompression) straight from
+    /// Uses `FastPNGEncoder` (Accelerate + zlib) straight from
     /// the bitmap context's backing store — no intermediate `CGImage`, no
     /// ImageIO. ~4× faster than the general-purpose encoder (B-006 in
     /// the performance log); output verified pixel-identical via round-trip
@@ -18,28 +39,8 @@ public enum ImageRenderer {
         options: RenderOptions = RenderOptions(),
         displayScale: CGFloat = 2
     ) -> Data? {
-        let m = DisplayListRenderer.metrics(for: list, options: options)
-        let pixelWidth = max(Int((m.width * displayScale).rounded(.up)), 1)
-        let pixelHeight = max(Int((m.height * displayScale).rounded(.up)), 1)
-
-        guard
-            let ctx = CGContext(
-                data: nil,
-                width: pixelWidth,
-                height: pixelHeight,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else {
-            // INTENTIONALLY UNCOVERED: CGBitmapContext creation only fails on
-            // invalid dimensions or resource exhaustion — the caller-computed
-            // sizes are always valid, and the failure is not injectable.
-            return nil
-        }
-        ctx.scaleBy(x: displayScale, y: displayScale)
-        ctx.setAllowsAntialiasing(true)
-        ctx.setShouldAntialias(true)
+        guard let ctx = bitmap(for: list, options: options, displayScale: displayScale)
+        else { return nil }
         DisplayListRenderer.draw(list, in: ctx, options: options)
 
         return FastPNGEncoder.png(from: ctx)
@@ -77,36 +78,17 @@ public enum ImageRenderer {
     }
     /// Render a display list into a `CGImage`.
     ///
-    /// - Parameter displayScale: pixel density multiplier (e.g. 2 or 3 for
-    ///   Retina displays).
+    /// - Parameters:
+    ///   - list: The drawing commands in em units.
+    ///   - options: Font size, padding and background color.
+    ///   - displayScale: Pixel density multiplier for the output image.
     public static func image(
         for list: DisplayList,
         options: RenderOptions = RenderOptions(),
         displayScale: CGFloat = 2
     ) -> CGImage? {
-        let m = DisplayListRenderer.metrics(for: list, options: options)
-        let pixelWidth = max(Int((m.width * displayScale).rounded(.up)), 1)
-        let pixelHeight = max(Int((m.height * displayScale).rounded(.up)), 1)
-
-        guard
-            let ctx = CGContext(
-                data: nil,
-                width: pixelWidth,
-                height: pixelHeight,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else {
-            // INTENTIONALLY UNCOVERED: CGBitmapContext creation only fails on
-            // invalid dimensions or resource exhaustion — the caller-computed
-            // sizes are always valid, and the failure is not injectable.
-            return nil
-        }
-
-        ctx.scaleBy(x: displayScale, y: displayScale)
-        ctx.setAllowsAntialiasing(true)
-        ctx.setShouldAntialias(true)
+        guard let ctx = bitmap(for: list, options: options, displayScale: displayScale)
+        else { return nil }
         ctx.interpolationQuality = .high
 
         DisplayListRenderer.draw(list, in: ctx, options: options)

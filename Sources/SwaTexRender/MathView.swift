@@ -90,10 +90,10 @@ public struct MathView: View {
 
     public var body: some View {
         if let dynamicColor {
-            // Only the dynamic-color configuration reads the environment
+            // Only the dynamic-color configuration reads the full environment
             // (`Color.resolve(in:)` needs all of it). Isolating that read in
-            // a child view keeps the default static-color MathView free of
-            // any environment dependency — otherwise every environment
+            // a child view keeps the default static-color MathView dependent
+            // only on display scale. Otherwise every environment
             // change (window activation, dynamic type, focus) would
             // re-rasterize every visible formula's Canvas.
             DynamicColorMathContent(
@@ -105,7 +105,7 @@ public struct MathView: View {
 }
 
 /// Resolves a dynamic SwiftUI color against the environment, then hands off
-/// to the environment-independent canvas content. Because
+/// to the scale-aware canvas content. Because
 /// ``MathCanvasContent`` has value-type inputs, SwiftUI skips its body (and
 /// the Canvas raster pass) whenever the resolved color is unchanged.
 struct DynamicColorMathContent: View {
@@ -125,7 +125,7 @@ struct DynamicColorMathContent: View {
     }
 }
 
-/// The environment-independent render body shared by both color paths.
+/// The scale-aware render body shared by both color paths.
 struct MathCanvasContent: View {
     let latex: String
     let fontSize: CGFloat
@@ -136,18 +136,24 @@ struct MathCanvasContent: View {
     /// evaluates `body` on every parent update, and without the cache each
     /// evaluation would re-run the full engine (~70 µs). A cache hit is a
     /// dictionary lookup.
-    private var rendered: Result<DisplayList, ParseError> {
-        Result { () throws(ParseError) -> DisplayList in
-            try SwaTexEngine.displayList(
+    private func rendered(_ options: RenderOptions) -> Result<
+        (DisplayList, RenderMetrics), ParseError
+    > {
+        Result { () throws(ParseError) -> (DisplayList, RenderMetrics) in
+            let list = try SwaTexEngine.displayList(
                 for: latex, style: style, color: color, cache: .shared)
+            let metrics = try DisplayListRenderer.viewMetrics(
+                list, options: options, scale: displayScale)
+            return (list, metrics)
         }
     }
 
+    @Environment(\.displayScale) private var displayScale
+
     var body: some View {
-        switch rendered {
-        case .success(let list):
-            let options = RenderOptions(fontSize: fontSize, padding: 0)
-            let metrics = DisplayListRenderer.metrics(for: list, options: options)
+        let options = RenderOptions(fontSize: fontSize, padding: 0)
+        switch rendered(options) {
+        case .success(let (list, metrics)):
             Canvas { context, _ in
                 context.withCGContext { cg in
                     // GraphicsContext's CGContext is top-left origin (flipped);

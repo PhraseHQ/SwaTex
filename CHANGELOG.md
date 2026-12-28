@@ -8,6 +8,14 @@
   gaps. Default spacing, tight math styles, and explicit skips are unchanged.
 
 ### Fixed
+- Bound expansion, chemistry processing and display work per formula.
+  Oversized formulas can now return a `ParseError`. Bitmap and view
+  renderers check dimensions before allocating a backing store.
+- Guard deep proof trees and combining accents. Stack-dependent failures
+  no longer persist in the formula cache.
+- Draw dashed array rules with bounded segment counts. Matrix and CD rows
+  omit absent trailing cells in `ArrayLayout.cells`. Use `colWidths.count`
+  for the full column count.
 - `\operatorname*` and `\operatornamewithlimits` with a limit above or below
   render upright, as they already did without a limit and as KaTeX does. They
   came out in math italic. The same goes for everything that expands to them:

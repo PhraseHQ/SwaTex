@@ -1,0 +1,200 @@
+import Testing
+
+@testable import SwaTex
+
+@Suite("Formula resource limits", .serialized)
+struct ResourceLimitTests {
+    @Test func delimiterConversionChecksTheComputedLength() {
+        #expect(svgThousandths(1.2346) == 1235)
+        for size in [Double.infinity, .nan, .greatestFiniteMagnitude, Double(Int.max) / 1000] {
+            #expect(svgThousandths(size) == nil)
+        }
+    }
+
+    @Test(arguments: [
+        #"\left|\rule{1em}{9999999999999999em}\right|"#,
+        #"\begin{pmatrix}a\\[9999999999999999em]b\end{pmatrix}"#,
+        #"\rule{1em}{"# + String(repeating: "9", count: 400) + "em}",
+    ])
+    func rejectsExcessiveDimensions(_ latex: String) {
+        #expect(throws: ParseError.self) { try SwaTexEngine.displayList(for: latex) }
+    }
+
+    @Test func dashedRulesUseRelativeOffsetsAndBoundedCounts() throws {
+        let tiny = try SwaTexEngine.displayList(
+            for:
+                #"\rule{1em}{9em}\htmlStyle{font-size:1e-17em}{\begin{array}{:}\rule{1em}{1em}\end{array}}"#
+        )
+        let rects = tiny.items.filter { if case .rect = $0 { true } else { false } }
+        #expect(rects.count == 5)
+        #expect(!tiny.truncated)
+        let tall = try SwaTexEngine.displayList(
+            for: #"\begin{array}{:}\rule{1em}{4000em}\end{array}"#)
+        #expect(tall.items.count == 2)
+        #expect(!tall.truncated)
+    }
+
+    @Test func outputLimitIsSharedAcrossColumnsAndEntryPoints() throws {
+        let latex = #"\begin{array}{::::::::}\rule{1em}{3000em}\end{array}"#
+        let box = layout(try parseLaTeX(latex), options: LayoutOptions())
+        let partial = toDisplayList(box)
+        #expect(partial.truncated)
+        #expect(partial.items.isEmpty)
+        let cache = FormulaCache()
+        for c in [nil, cache, cache] {
+            let error = #expect(throws: ParseError.self) {
+                try SwaTexEngine.displayList(for: latex, cache: c)
+            }
+            #expect(error?.message == "Too many display items")
+        }
+        #expect(cache.computeCount == 1)
+    }
+
+    @Test func duplicatedInkIsRejectedByTheEngine() {
+        let latex =
+            String(repeating: #"\pmb{"#, count: 17) + "x" + String(repeating: "}", count: 17)
+        let rejected = runOnThread(stackSize: 8 << 20) {
+            do throws(ParseError) {
+                _ = try SwaTexEngine.displayList(for: latex)
+                return false
+            } catch {
+                return error.message.hasPrefix("Too many")
+            }
+        }
+        #expect(rejected)
+    }
+
+    @Test func repeatedSubtreesAreBoundedEvenWithoutInk() {
+        for leaf in [
+            LayoutBox.empty,
+            LayoutBox.rule(
+                width: 1, height: 1, depth: 0, thickness: 1, raise: 0, color: .black),
+        ] {
+            var box = leaf
+            for _ in 0..<18 { box = makeHBox([box, box]) }
+            let result = toDisplayList(box)
+            #expect(result.truncated)
+            #expect(result.items.isEmpty)
+        }
+    }
+
+    @Test func pathBudgetCountsCommandsAcrossItems() {
+        let path = LayoutBox(
+            width: 1, height: 1, depth: 0,
+            content: .svgPath(commands: Array(repeating: .close, count: 1024), fill: true))
+        let list = toDisplayList(makeHBox(Array(repeating: path, count: 257)))
+        #expect(list.truncated && list.items.isEmpty)
+    }
+
+    @Test func raggedRowsKeepOnlyTheirOwnCells() throws {
+        let node = try #require(try parseLaTeX("x").first)
+        let rows = [Array(repeating: node, count: 100)] + Array(repeating: [node], count: 99)
+        for result in [
+            layoutArray(rows, nil, 1, false, [], [], nil, false, nil, false, LayoutOptions()),
+            layoutCD(rows, LayoutOptions()),
+        ] {
+            guard case let .array(a) = result.content else {
+                Issue.record("Missing array")
+                return
+            }
+            #expect(a.cells.map(\.count) == rows.map(\.count))
+            #expect(a.colWidths.count == 100)
+            #expect(toDisplayList(result).items.count == 199)
+        }
+    }
+
+    @Test func iterativeTreesAndChemistryRespectWorkerStack() async {
+        let inputs = [
+            "x",
+            "a" + String(repeating: "\u{0301}", count: 1600),
+            #"\begin{prooftree}\AXC x"# + String(repeating: #"\UIC x"#, count: 512)
+                + #"\end{prooftree}"#,
+            #"\pu{m"# + String(repeating: "/s", count: 70) + "}",
+            #"\ce{"# + String(repeating: #"\frac{"#, count: 70) + "1"
+                + String(repeating: "}{1}", count: 70) + "}",
+            #"\ce{H2O}"#,
+        ]
+        let results = await SwaTexEngine.displayLists(for: inputs)
+        #expect(results.map { (try? $0.get()) != nil } == [true, false, false, false, false, true])
+    }
+
+    @Test func aWorkerStackErrorDoesNotPoisonTheCache() throws {
+        let cache = FormulaCache()
+        let latex = "a" + String(repeating: "\u{0301}", count: 1024)
+        let small = runOnThread(stackSize: 256 << 10) {
+            try? SwaTexEngine.displayList(for: latex, cache: cache)
+        }
+        #expect(small == nil)
+        #expect(cache.count == 0)
+        let big = runOnThread(stackSize: 64 << 20) {
+            try? SwaTexEngine.displayList(for: latex, cache: cache)
+        }
+        #expect(big?.items.count == 1025)
+        #expect(cache.count == 1)
+    }
+
+    @Test func proofLayoutChecksTheReceivingThread() throws {
+        let latex =
+            #"\begin{prooftree}\AXC x"# + String(repeating: #"\UIC x"#, count: 200)
+            + #"\end{prooftree}"#
+        let ast = try parseLaTeX(latex)
+        let list = runOnThread(stackSize: 128 << 10) {
+            toDisplayList(layout(ast, options: LayoutOptions()))
+        }
+        #expect(list.truncated)
+    }
+
+    @Test func expandedDefinitionsPayForOutputEvenWhenUnused() throws {
+        for command in [#"\edef"#, #"\xdef"#] {
+            let definition = command + #"\foo{"# + String(repeating: "x", count: 501) + "}"
+            _ = try parseLaTeX(definition)
+            let error = #expect(throws: ParseError.self) { try parseLaTeX(definition + definition) }
+            #expect(error?.message.hasPrefix("Too many expansions") == true)
+        }
+    }
+
+    @Test func substitutionPreservesTokenOrderAndBoundsCopies() throws {
+        let latex = #"\def\pair#1#2{#2#1#2}\pair{ab}{cd}z"#
+        #expect(try parseLaTeX(latex).compactMap(\.symbolText).joined() == "cdabcdz")
+        let repeated = String(repeating: "x", count: 257)
+        let bars = String(repeating: "|", count: 256)
+        let braket = #"\bra@ket{}{"# + repeated + "}{}{}{" + bars + "}"
+        let error = #expect(throws: ParseError.self) { try parseLaTeX(braket) }
+        #expect(error?.message.hasPrefix("Too many expansions") == true)
+    }
+
+    @Test func chemistryLimitsIntermediateTeX() {
+        let units = "a" + String(repeating: "//a", count: 7)
+        let error = #expect(throws: ParseError.self) {
+            try MhChem.parse(units, stateMachine: "pu")
+        }
+        #expect(error?.message.contains("Output size limit") == true)
+    }
+
+    @Test func repeatedChemistryLeftScriptsAreBounded() {
+        var child = MhChemValue.string("x")
+        for _ in 0..<10 {
+            child = .object(["type_": .string("chemfive"), "b": .array([child])])
+        }
+        #expect(throws: MhChemError.self) { try MhChemTexify.go([child], isInner: false) }
+    }
+
+    @Test func nestedArgumentWorkSharesTheTokenBudget() throws {
+        for input in [#"\begin{CD}A @>f>> B\end{CD}"#, #"\Set{x|x>0}"#] {
+            _ = try parseLaTeX(input)
+            let parser = Parser(input)
+            try parser.gullet.chargeTokens(65_535)
+            let error = #expect(throws: ParseError.self) { try parser.parse() }
+            #expect(error?.message.hasPrefix("Too many expansions") == true)
+        }
+    }
+
+    @Test func chemistryUsesOneBudgetPerFormula() throws {
+        let budget = MhChemBudget()
+        try budget.chargeOutput(65_535)
+        #expect(throws: ParseError.self) {
+            try MhChem.parse("H2O", stateMachine: "ce", budget: budget)
+        }
+        #expect(try !MhChem.parse("H2O", stateMachine: "ce").isEmpty)
+    }
+}

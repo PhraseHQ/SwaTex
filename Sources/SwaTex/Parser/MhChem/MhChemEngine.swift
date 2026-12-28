@@ -4,6 +4,19 @@
 
 /// Parser buffer (mirrors KaTeX mhchem `buffer` object).
 final class MhChemBuffer {
+    private let budget: MhChemBudget
+
+    init(budget: MhChemBudget = MhChemBudget()) {
+        self.budget = budget
+    }
+
+    /// Submachines share the caller's work and stack limits.
+    func run(_ data: MhChemData, input: String, machine: String) throws(MhChemError)
+        -> [MhChemValue]
+    {
+        try MhChemEngine.goMachine(data, input: input, machine: machine, budget: budget)
+    }
+
     var parenthesisLevel = 0
     var beginsWithBond = false
     var sb = false
@@ -75,16 +88,17 @@ enum MhChemEngine {
     static func goMachine(
         _ data: MhChemData,
         input rawInput: String,
-        machine: String
+        machine: String,
+        budget: MhChemBudget = MhChemBudget()
     ) throws(MhChemError) -> [MhChemValue] {
+        if rawInput.isEmpty { return [] }
+        try budget.enter(input: rawInput.utf8.count)
+        defer { budget.leave() }
         // The tokenizer threads the unconsumed input as a Substring of this
         // one normalized String — every transition used to copy the tail
         // (O(n²) allocations over a formula, P-018).
         let normalized = normalizeInput(rawInput)
         var input = normalized[...]
-        if input.isEmpty {
-            return []
-        }
 
         guard let mdef = data.machines[machine] else {
             throw MhChemError.msg("unknown state machine \(machine)")
@@ -97,7 +111,7 @@ enum MhChemEngine {
         // dictionary miss used to throw.
         var stateIndex = mdef.stateIndexByName["0"]
         var stateName = "0"
-        let buffer = MhChemBuffer()
+        let buffer = MhChemBuffer(budget: budget)
         var output: [MhChemValue] = []
         // KaTeX resets the watchdog whenever the input value changes. All
         // remainders are suffixes of one normalized string, so start-index

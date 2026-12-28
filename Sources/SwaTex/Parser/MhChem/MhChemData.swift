@@ -9,11 +9,13 @@ import Foundation
 enum MhChemError: Error, Sendable {
     case msg(String)
     case extraClose
+    case insufficientStack
 
     /// Matches the Rust `Display` implementation (`thiserror` messages).
     var description: String {
         switch self {
         case .msg(let s): "mhchem: \(s)"
+        case .insufficientStack: "Recursion limit exceeded"
         case .extraClose: "extra close brace or missing open brace"
         }
     }

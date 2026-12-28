@@ -226,6 +226,7 @@ public struct ArrayTrack: Sendable {
 
 /// Layout data for a matrix/array, grouped because of its many fields.
 public struct ArrayLayout: Sendable {
+    /// Rows omit absent trailing cells. Column positions and widths are shared.
     public var cells: [[LayoutBox]]
     public var colWidths: [Double]
     /// Per-column alignment: "l", "c", or "r".

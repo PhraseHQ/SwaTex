@@ -11,6 +11,8 @@ public enum SwaTexEngine {
     ///     for inline mode).
     ///   - color: initial text color.
     /// - Returns: a flat display list in em units.
+    /// - Throws: A parse error for invalid input or excessive expansion,
+    ///   dimensions or display work.
     public static func displayList(
         for latex: String,
         style: MathStyle = .display,
@@ -19,6 +21,6 @@ public enum SwaTexEngine {
         let nodes = try parseLaTeX(latex)
         let options = LayoutOptions(style: style, color: color)
         let box = layout(nodes, options: options)
-        return toDisplayList(box)
+        return try checkedDisplayList(box)
     }
 }

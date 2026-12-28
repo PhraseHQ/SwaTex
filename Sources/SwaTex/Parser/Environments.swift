@@ -250,6 +250,7 @@ func parseArray(
                 s = ""
             }
             arraystretch = Double(s) ?? 1.0
+            guard arraystretch.isFinite else { throw ParseError("Invalid array stretch") }
         } else {
             arraystretch = 1.0
         }
@@ -802,6 +803,7 @@ private func handleCD(
         if tok.text == "\\end" || tok.text == "EOF" {
             break
         }
+        try ctx.parser.gullet.chargeTokens(1)
         ctx.parser.gullet.popToken()
         raw.append(tok)
     }
@@ -1227,6 +1229,10 @@ private func parseProoftree(_ parser: Parser) throws(ParseError) -> ParseNode {
                         "\(command) needs \(arity) premise(s), but only \(stack.count) available")
                 }
                 let conclusion = try parseProoftreeArg(parser, command)
+                guard parser.remainingProofInferences > 0 else {
+                    throw ParseError.recursionLimitExceeded
+                }
+                parser.remainingProofInferences -= 1
                 let start = stack.count - arity
                 let premises = Array(stack[start...])
                 stack.removeSubrange(start...)

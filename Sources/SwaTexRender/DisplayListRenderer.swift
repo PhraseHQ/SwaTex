@@ -29,9 +29,21 @@ public struct RenderMetrics: Sendable {
     public var height: CGFloat
     /// Distance from the top edge to the baseline, in points.
     public var baseline: CGFloat
+
+    /// Limit the backing store before allocating it. Test area by division
+    /// so the check itself cannot overflow on 32-bit platforms.
+    func pixelSize(at scale: CGFloat) -> (width: Int, height: Int)? {
+        guard scale.isFinite, scale > 0, baseline.isFinite,
+            let w = Int(exactly: (width * scale).rounded(.up)),
+            let h = Int(exactly: (height * scale).rounded(.up)),
+            (1...32_768).contains(w), (1...32_768).contains(h),
+            w <= 16_777_216 / h
+        else { return nil }
+        return (w, h)
+    }
 }
 
-/// Renders a ``DisplayList`` into a `CGContext` with CoreText glyph drawing.
+/// Renders a `DisplayList` into a `CGContext` with CoreText glyph drawing.
 ///
 /// The display list is in em units with y increasing downward and the baseline
 /// at `y = displayList.height`. This renderer mirrors the Cairo backend's item
@@ -49,6 +61,17 @@ public enum DisplayListRenderer {
             width: max(CGFloat(list.width) * em + 2 * pad, 1),
             height: max(CGFloat(list.totalHeight) * em + 2 * pad, 1),
             baseline: max(CGFloat(list.height) * em + pad, 0))
+    }
+
+    /// Validate before publishing an intrinsic size or creating a Canvas.
+    static func viewMetrics(
+        _ list: DisplayList, options: RenderOptions, scale: CGFloat
+    ) throws(ParseError) -> RenderMetrics {
+        let m = metrics(for: list, options: options)
+        guard options.fontSize.isFinite, options.fontSize > 0, options.padding.isFinite,
+            m.pixelSize(at: scale) != nil
+        else { throw ParseError("Invalid or excessive rendering dimensions") }
+        return m
     }
 
     /// Draw the display list into `ctx`.

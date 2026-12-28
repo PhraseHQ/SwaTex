@@ -159,6 +159,19 @@ final class MacroExpander {
     @exclusivity(unchecked) private var macros = MacroNamespace()
     @exclusivity(unchecked) private var expansionCount = 0
     private let maxExpand = 1000
+    // Budget intermediate token copies separately from TeX's expansion
+    // count. Includes nested re-parsing of CD rows and braket arguments.
+    private var remainingTokens = 65_536
+    private lazy var chemistry = MhChemBudget()
+
+    func chargeTokens(_ count: Int) throws(ParseError) {
+        guard count <= remainingTokens else { throw Self.expansionError }
+        remainingTokens -= count
+    }
+
+    private static var expansionError: ParseError {
+        ParseError("Too many expansions: infinite loop or need to increase maxExpand setting")
+    }
 
     init(_ input: String, mode: Mode) {
         self.lexer = Lexer(input)
@@ -187,6 +200,9 @@ final class MacroExpander {
 
     /// Expand a list of tokens fully (for \edef/\xdef).
     func expandTokens(_ tokens: [Token]) throws(ParseError) -> [Token] {
+        guard stackHasHeadroom(above: stackFloorAddress(headroom: minimumParseStackHeadroom))
+        else { throw ParseError.insufficientStack }
+        try chargeTokens(tokens.count)
         let savedStack = stack
         stack = tokens
         defer { stack = savedStack }
@@ -205,6 +221,9 @@ final class MacroExpander {
                     tok.noexpand = false
                     tok.treatAsRelax = false
                 }
+                // Charge the fully expanded output as it is produced.
+                // A definition may be expanded again before it is used.
+                try countExpansion(1)
                 result.append(tok)
             }
         }
@@ -289,6 +308,7 @@ final class MacroExpander {
         if case let .function(handler) = def {
             try countExpansion(1)
             let tokens = try handler(self)
+            try chargeTokens(tokens.count)
             stack.append(contentsOf: tokens)
             return true
         }
@@ -302,38 +322,43 @@ final class MacroExpander {
         }
 
         try countExpansion(1)
-        var tokens = exp.tokens
         // KaTeX calls consumeArgs unconditionally: a zero-arg delimited macro
         // (`\def\foo xy{bar}`) still validates and consumes `delimiters[0]`.
         if exp.numArgs > 0 || exp.delimiters != nil {
             let args = try consumeArgs(exp.numArgs, delimiters: exp.delimiters)
             if exp.numArgs > 0 {
-                tokens = substituteArgs(tokens, args)
+                try pushSubstitution(exp.tokens, args)
+                return true
             }
         }
-        stack.append(contentsOf: tokens)
+        try chargeTokens(exp.tokens.count)
+        stack.append(contentsOf: exp.tokens)
         return true
     }
 
-    private func substituteArgs(_ tokens: [Token], _ args: [[Token]]) -> [Token] {
-        var tokens = tokens
+    /// Walk in logical order to pair escaped hashes correctly. Reverse
+    /// only the new stack suffix, avoiding repeated middle insertions.
+    private func pushSubstitution(_ tokens: [Token], _ args: [[Token]]) throws(ParseError) {
+        let start = stack.count
         var i = tokens.count
         while i > 0 {
             i -= 1
             if tokens[i].text == "#" && i > 0 {
                 let next = tokens[i - 1]
                 if next.text == "#" {
-                    tokens.remove(at: i)
                     i -= 1
                 } else if let n = Int(next.text), n >= 1, n <= args.count {
-                    tokens.remove(at: i)
-                    tokens.remove(at: i - 1)
-                    tokens.insert(contentsOf: args[n - 1], at: i - 1)
-                    i = max(i - 1, 0)
+                    let arg = args[n - 1]
+                    try chargeTokens(arg.count)
+                    stack.append(contentsOf: arg.reversed())
+                    i -= 1
+                    continue
                 }
             }
+            try chargeTokens(1)
+            stack.append(tokens[i])
         }
-        return tokens
+        stack[start...].reverse()
     }
 
     func getExpansion(_ def: MacroDefinition?, name: String) -> MacroExpansion? {
@@ -367,10 +392,7 @@ final class MacroExpander {
 
     private func countExpansion(_ amount: Int) throws(ParseError) {
         expansionCount += amount
-        if expansionCount > maxExpand {
-            throw ParseError(
-                "Too many expansions: infinite loop or need to increase maxExpand setting")
-        }
+        if expansionCount > maxExpand { throw Self.expansionError }
     }
 
     /// Recursively expand the next token until a non-expandable token is found.
@@ -845,11 +867,13 @@ extension MacroExpander {
                     // Check for || (double pipe) → middleDouble
                     if !middleDouble.isEmpty, i + 1 < logical.count, logical[i + 1].text == "|" {
                         // middleDouble is in stack/reversed order; reverse to logical order
+                        try me.chargeTokens(middleDouble.count)
                         newLogical.append(contentsOf: middleDouble.reversed())
                         i += 2
                         continue
                     }
                     // middle is in stack/reversed order; reverse to logical order
+                    try me.chargeTokens(middle.count)
                     newLogical.append(contentsOf: middle.reversed())
                 } else {
                     newLogical.append(t)
@@ -864,9 +888,8 @@ extension MacroExpander {
             toExpand.append(contentsOf: left)
 
             me.beginGroup()
-            let expanded = try me.expandTokens(toExpand)
-            me.endGroup()
-            return expanded
+            defer { me.endGroup() }
+            return try me.expandTokens(toExpand)
         }
 
         // \bra@set: braket set notation helper.
@@ -911,22 +934,21 @@ extension MacroExpander {
             toExpand.append(contentsOf: left)
 
             me.beginGroup()
-            let expanded = try me.expandTokens(toExpand)
-            me.endGroup()
-            return expanded
+            defer { me.endGroup() }
+            return try me.expandTokens(toExpand)
         }
 
         // \ce / \pu: KaTeX mhchem 3.3.0 (Swift port in MhChem.swift)
         m["\\ce"] = .function { me throws(ParseError) in
             let args = try me.consumeArgs(1)
             let s = MhChem.argTokensToString(args[0])
-            let tex = try MhChem.parse(s, stateMachine: "ce")
+            let tex = try MhChem.parse(s, stateMachine: "ce", budget: me.chemistry)
             return lexStringToStackTokens(tex)
         }
         m["\\pu"] = .function { me throws(ParseError) in
             let args = try me.consumeArgs(1)
             let s = MhChem.argTokensToString(args[0])
-            let tex = try MhChem.parse(s, stateMachine: "pu")
+            let tex = try MhChem.parse(s, stateMachine: "pu", budget: me.chemistry)
             return lexStringToStackTokens(tex)
         }
     }

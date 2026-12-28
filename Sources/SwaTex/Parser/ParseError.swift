@@ -3,6 +3,15 @@ public struct ParseError: Error, Sendable {
     public var message: String
     public var loc: SourceLocation?
 
+    // An identical parse may succeed on a thread with a larger stack.
+    var isStackDependent = false
+
+    static var insufficientStack: ParseError {
+        var error = recursionLimitExceeded
+        error.isStackDependent = true
+        return error
+    }
+
     public init(_ message: String, token: Token? = nil) {
         self.message = message
         self.loc = token?.loc

@@ -290,6 +290,15 @@ func katexVertRealHeight(
     return h
 }
 
+/// SVG templates use integer thousandths and add offsets of up to 144.
+/// Check the computed length, which can grow even with small input sizes.
+func svgThousandths(_ em: Double) -> Int? {
+    guard let n = Int(exactly: (em * 1000).rounded()), n >= 0, n <= Int.max - 144 else {
+        return nil
+    }
+    return n
+}
+
 /// KaTeX `svgGeometry.tallDelim` paths for `"vert"` / `"doublevert"`
 /// (viewBox units per em width).
 func tallVertSvgPathData(midTh: Int, isDouble: Bool) -> String {
@@ -422,8 +431,8 @@ func makeVertDelimBox(
 
     let piece = vertRepeatPieceHeight(isDouble: isDouble)
     let midEm = max(realH - 2 * piece, 0)
-    let midTh = Int((midEm * 1000).rounded())
-    let viewBoxHeight = Int((realH * 1000).rounded())
+    guard let midTh = svgThousandths(midEm), let viewBoxHeight = svgThousandths(realH)
+    else { return .degradedBox }
 
     let d = tallVertSvgPathData(midTh: midTh, isDouble: isDouble)
     let raw = parseSvgPathData(d)

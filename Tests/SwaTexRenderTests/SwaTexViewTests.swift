@@ -34,6 +34,19 @@
             #expect(view.intrinsicContentSize.height < displayHeight)
         }
 
+        @Test func excessiveSizeDoesNotReachTheLayer() {
+            let view = SwaTexView(frame: .zero)
+            var received: ParseError?
+            view.onError = { received = $0 }
+            view.latex = #"\rule{1em}{1000em}"#
+            #expect(view.intrinsicContentSize == CGSize(width: 1, height: 1))
+            #expect(received != nil)
+            view.updateLayer()
+            #expect(view.rasterizationCount == 0)
+            view.latex = "x"
+            #expect(view.intrinsicContentSize.width > 1)
+        }
+
         @Test func errorCallbackFires() {
             let view = SwaTexView(frame: .zero)
             var received: ParseError?

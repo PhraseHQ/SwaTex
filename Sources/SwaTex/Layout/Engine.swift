@@ -110,6 +110,26 @@ func layoutExpression(
         return layoutMultiline(nodes, options, isRealGroup: isRealGroup, boxFor: boxFor)
     }
 
+    // A single atom has no neighbors. Preserve the HBox and its
+    // nonnegative ascent/descent without allocating spacing tables.
+    if nodes.count == 1 {
+        let child: LayoutBox
+        if let boxFor {
+            child = boxFor(0, nodes[0])
+        } else {
+            child = layoutNode(nodes[0], options)
+        }
+        return makeHBox([child])
+    }
+
+    return layoutRow(nodes, options, isRealGroup: isRealGroup, boxFor: boxFor)
+}
+
+/// Keep spacing state off the stack when traversing single-node groups.
+private func layoutRow(
+    _ nodes: [ParseNode], _ options: LayoutOptions, isRealGroup: Bool,
+    boxFor: ((Int, ParseNode) -> LayoutBox)?
+) -> LayoutBox {
     let rawClasses = nodes.map(nodeMathClass)
     let effClasses = applyBinCancellation(rawClasses)
 

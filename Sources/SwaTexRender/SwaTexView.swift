@@ -34,7 +34,7 @@ import SwaTex
     ///
     /// This is the math view of [Phrase](https://phrase.so)'s native block
     /// editor. Designed for block editors and text-heavy UIs:
-    /// - parse + layout are memoized through ``FormulaCache/shared`` (~100 ns
+    /// - parse + layout are memoized through `FormulaCache.shared` (~100 ns
     ///   per repeated formula), so `draw(_:)` is a pure vector CoreGraphics
     ///   pass (~tens of µs) with no bitmap round-trip;
     /// - `intrinsicContentSize` participates in Auto Layout;
@@ -265,18 +265,21 @@ import SwaTex
             guard needsContentLayout else { return }
             needsContentLayout = false
             effectiveMathColor = resolvedDynamicColor() ?? mathColor
-            let result = Result { () throws(ParseError) -> DisplayList in
-                try SwaTexEngine.displayList(
+            do throws(ParseError) {
+                let list = try SwaTexEngine.displayList(
                     for: latex, style: mathStyle, color: effectiveMathColor, cache: .shared)
-            }
-            switch result {
-            case .success(let list):
+                #if canImport(UIKit)
+                    let scale = contentScaleFactor
+                #else
+                    let scale = window?.backingScaleFactor ?? 2
+                #endif
+                let m = try DisplayListRenderer.viewMetrics(
+                    list, options: renderOptions, scale: scale)
                 displayList = list
-                let m = DisplayListRenderer.metrics(for: list, options: renderOptions)
                 contentSize = CGSize(width: m.width, height: m.height)
                 cachedBaseline = m.baseline
                 onLayout?(m)
-            case .failure(let error):
+            } catch {
                 displayList = nil
                 contentSize = CGSize(width: 1, height: 1)
                 cachedBaseline = 0
@@ -381,27 +384,12 @@ import SwaTex
                     let displayList
                 {
                     rasterizationCount += 1
-                    cachedContents = rasterize(displayList, scale: scale)
+                    cachedContents = ImageRenderer.image(
+                        for: displayList, options: renderOptions, displayScale: scale)
                     cachedContentsScale = scale
                 }
                 layer.contents = cachedContents
                 layer.contentsScale = scale
-            }
-
-            private func rasterize(_ list: DisplayList, scale: CGFloat) -> CGImage? {
-                let m = DisplayListRenderer.metrics(for: list, options: renderOptions)
-                let pixelWidth = max(Int((m.width * scale).rounded(.up)), 1)
-                let pixelHeight = max(Int((m.height * scale).rounded(.up)), 1)
-                guard
-                    let ctx = CGContext(
-                        data: nil, width: pixelWidth, height: pixelHeight,
-                        bitsPerComponent: 8, bytesPerRow: 0,
-                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-                else { return nil }
-                ctx.scaleBy(x: scale, y: scale)
-                DisplayListRenderer.draw(list, in: ctx, options: renderOptions)
-                return ctx.makeImage()
             }
 
             public override func viewDidChangeBackingProperties() {
