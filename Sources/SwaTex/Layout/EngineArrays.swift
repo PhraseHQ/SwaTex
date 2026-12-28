@@ -237,7 +237,8 @@ func layoutArray(
                 tagGapEm: tagGapEm,
                 tagColWidth: tagColWidth,
                 rowTags: rowTagBoxes,
-                tagsLeft: tagsLeft)),
+                tagsLeft: tagsLeft
+            ).paddingMissingCells()),
         color: options.color)
 }
 

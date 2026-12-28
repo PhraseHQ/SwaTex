@@ -64,7 +64,7 @@ Swift Package Manager. In `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/PhraseHQ/SwaTex.git", from: "0.6.0")
+    .package(url: "https://github.com/PhraseHQ/SwaTex.git", from: "0.6.1")
 ]
 ```
 
@@ -145,6 +145,11 @@ Vertical rules that would require more than 10,000 dashes draw as a
 solid rule. Oversized bitmaps return `nil` from `ImageRenderer`.
 `SwaTexView` reports a size error through `onError` and uses its 1 × 1
 point fallback. These limits apply independently to each formula.
+
+For large, uneven matrices and CD diagrams, iterate over
+`ArrayLayout.compactRows` to skip missing trailing cells. Reading
+`ArrayLayout.cells` materializes the full rectangular grid with empty
+placeholders. If you need this grid, read it once before iterating.
 
 ## Architecture
 
@@ -249,7 +254,7 @@ swift run SwaTexDemo   # interactive gallery: formulas, styles, sizes (macOS)
 swift test
 ```
 
-The suite ports RaTeX's Rust tests: lexer/token, symbol/metrics tables, parser spec (KaTeX katex-spec.ts–derived), environments, mhchem, layout primitives, KaTeX SVG geometry, and renderer smoke tests. Cross-engine layout parity is checked with `scripts/diff_layout.py`, which diffs `LayoutDump` against RaTeX's `ratex-layout` binary over the 1000+-formula golden corpus. It reads `Tests/SwaTexTests/Resources/golden/ratex_divergences.json` — the deliberate KaTeX-correct divergences, with a reason each — so it reports a regression apart from an expected difference, and exits non-zero only on the former.
+The suite ports RaTeX's Rust tests: lexer/token, symbol/metrics tables, parser spec (KaTeX katex-spec.ts–derived), environments, mhchem, layout primitives, KaTeX SVG geometry, and renderer smoke tests. Cross-engine layout parity is checked with `scripts/diff_layout.py`, which diffs `LayoutDump` against RaTeX's `ratex-layout` binary over the 2 541-formula golden corpus. It reads `Tests/SwaTexTests/Resources/golden/ratex_divergences.json` — the deliberate KaTeX-correct divergences, with a reason each — so it reports a regression apart from an expected difference, and exits non-zero only on the former.
 
 ## Who's behind SwaTex
 

@@ -635,7 +635,8 @@ func layoutCD(_ body: [[ParseNode]], _ options: LayoutOptions) -> LayoutBox {
                 tagGapEm: 0.0,
                 tagColWidth: 0.0,
                 rowTags: [LayoutBox?](repeating: nil, count: numRows),
-                tagsLeft: false)),
+                tagsLeft: false
+            ).paddingMissingCells()),
         color: options.color)
 }
 

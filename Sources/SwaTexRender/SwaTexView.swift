@@ -90,7 +90,7 @@ import SwaTex
             didSet { if padding != oldValue { invalidateContent() } }
         }
 
-        /// Called when the LaTeX fails to parse. Layout is lazy, so this
+        /// Called when parsing or render-size validation fails. Layout is lazy, so this
         /// fires on the first metrics query or draw after the change.
         public var onError: ((ParseError) -> Void)?
 
@@ -131,11 +131,20 @@ import SwaTex
         /// editors and lists) costs exactly one parse+layout — and even that
         /// is usually a FormulaCache hit.
         private var needsContentLayout = true
+        private var layoutScale: CGFloat = 0
         private var displayList: DisplayList?
         private var contentSize = CGSize(width: 1, height: 1)
         private var cachedBaseline: CGFloat = 0
 
         #if canImport(UIKit) && !os(watchOS)
+            public override var contentScaleFactor: CGFloat {
+                didSet {
+                    if !needsContentLayout && contentScaleFactor != layoutScale {
+                        invalidateContent()
+                    }
+                }
+            }
+
             /// Invisible zero-height marker whose top edge sits on the math
             /// baseline. UIKit resolves `firstBaselineAnchor` /
             /// `lastBaselineAnchor` from `forFirstBaselineLayout`'s frame,
@@ -264,17 +273,19 @@ import SwaTex
         private func layoutIfNeeded_() {
             guard needsContentLayout else { return }
             needsContentLayout = false
+            // A rejected size can become valid on a lower-density screen.
+            // Remember the scale for failed layout attempts too.
+            #if canImport(UIKit)
+                layoutScale = contentScaleFactor
+            #else
+                layoutScale = window?.backingScaleFactor ?? 2
+            #endif
             effectiveMathColor = resolvedDynamicColor() ?? mathColor
             do throws(ParseError) {
                 let list = try SwaTexEngine.displayList(
                     for: latex, style: mathStyle, color: effectiveMathColor, cache: .shared)
-                #if canImport(UIKit)
-                    let scale = contentScaleFactor
-                #else
-                    let scale = window?.backingScaleFactor ?? 2
-                #endif
                 let m = try DisplayListRenderer.viewMetrics(
-                    list, options: renderOptions, scale: scale)
+                    list, options: renderOptions, scale: layoutScale)
                 displayList = list
                 contentSize = CGSize(width: m.width, height: m.height)
                 cachedBaseline = m.baseline
@@ -362,6 +373,7 @@ import SwaTex
             public override var wantsUpdateLayer: Bool { true }
 
             public override func updateLayer() {
+                revalidateScaleIfNeeded()
                 layoutIfNeeded_()
                 guard let layer else { return }
                 let scale = window?.backingScaleFactor ?? 2
@@ -394,9 +406,14 @@ import SwaTex
 
             public override func viewDidChangeBackingProperties() {
                 super.viewDidChangeBackingProperties()
-                // Screen change: request a redisplay; updateLayer re-renders
-                // at the new scale (its cache is scale-keyed).
+                revalidateScaleIfNeeded()
                 needsDisplay = true
+            }
+
+            private func revalidateScaleIfNeeded() {
+                if !needsContentLayout && layoutScale != (window?.backingScaleFactor ?? 2) {
+                    invalidateContent()
+                }
             }
         #endif
 

@@ -97,9 +97,17 @@ struct ResourceLimitTests {
                 Issue.record("Missing array")
                 return
             }
-            #expect(a.cells.map(\.count) == rows.map(\.count))
+            #expect(a.compactRows.map(\.count) == rows.map(\.count))
             #expect(a.colWidths.count == 100)
             #expect(toDisplayList(result).items.count == 199)
+            let grid = a.cells
+            #expect(grid.allSatisfy { $0.count == 100 })
+            #expect(grid[99][99].width == 0)
+            var edited = a
+            edited.cells[99][99] = .kern(2)
+            #expect(edited.compactRows[99][99].width == 2)
+            edited.cells = [[.empty], []]
+            #expect(edited.cells.map(\.count) == [1, 0])
         }
     }
 
@@ -146,10 +154,27 @@ struct ResourceLimitTests {
 
     @Test func expandedDefinitionsPayForOutputEvenWhenUnused() throws {
         for command in [#"\edef"#, #"\xdef"#] {
+            let prefix = command + #"\foo{"# + String(repeating: "x", count: 1000)
+            _ = try parseLaTeX(prefix + "}")
+            #expect(throws: ParseError.self) { try parseLaTeX(prefix + "x}") }
             let definition = command + #"\foo{"# + String(repeating: "x", count: 501) + "}"
             _ = try parseLaTeX(definition)
             let error = #expect(throws: ParseError.self) { try parseLaTeX(definition + definition) }
             #expect(error?.message.hasPrefix("Too many expansions") == true)
+        }
+    }
+
+    @Test func substitutionMatchesLiteralTokenStreams() throws {
+        for (body, expected) in [
+            ("#2#1#2", "cdabcd"), ("##1#1###2", "#1ab#cd"),
+            ("a#3b#2c", "abcdc"), ("#3#3", ""), ("#1{#2}#1", "ab{cd}ab"),
+        ] {
+            let expander = MacroExpander("", mode: .math)
+            expander.setMacro(
+                #"\swap"#, .tokens(lexStringToStackTokens(body), numArgs: 3, delimiters: nil))
+            let input = lexStringToStackTokens(#"x\swap{ab}{cd}{}y"#)
+            let actual = try expander.expandTokens(input)
+            #expect(actual.map(\.text) == lexStringToStackTokens("x" + expected + "y").map(\.text))
         }
     }
 

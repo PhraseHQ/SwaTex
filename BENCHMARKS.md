@@ -23,7 +23,7 @@ for f in sorted(glob.glob('Tests/SwaTexTests/Resources/golden/*.jsonl')):
         s = json.loads(l)['input']
         if '\n' not in s:
             lines.append(s)
-open('/tmp/corpus.txt', 'w').write('\n'.join(lines))
+open('/tmp/corpus.txt', 'w').write('\n'.join(lines) + '\n')
 print(len(lines), 'formulas')
 EOF
 

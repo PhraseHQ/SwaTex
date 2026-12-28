@@ -539,7 +539,7 @@ private func emitArray(
 
     // Compute y positions of row boundaries (0 = top of array, num_rows = bottom).
     var boundaryYs: [Double] = []
-    boundaryYs.reserveCapacity(a.cells.count + 1)
+    boundaryYs.reserveCapacity(a.compactRows.count + 1)
     var curBoundary = yTop
     boundaryYs.append(curBoundary)
     for (rowHeight, rowDepth) in zip(a.rowHeights, a.rowDepths) {
@@ -592,7 +592,7 @@ private func emitArray(
 
     // Render cells.
     var curY = yTop
-    for (r, row) in a.cells.enumerated() {
+    for (r, row) in a.compactRows.enumerated() {
         let rh = a.rowHeights[r]
         curY += rh * scale
         for (c, cell) in row.enumerated() {
@@ -640,6 +640,7 @@ private func emitDashes(
     }
     for i in 0..<n {
         let offset = Double(i) * period
+        guard offset < height else { break }
         try items.append(
             .rect(
                 x: x, y: y + offset, width: thickness, height: min(dash, height - offset),
