@@ -165,7 +165,14 @@ func layoutOpWithLimits(
     // (`suppressBaseShift`).
     let legacyLimitKernPadding = !suppressBaseShift
 
-    let (baseBox, slant) = buildOpBase(name, symbol, body, options)
+    // `\operatorname*` sets its body upright with limits too, as `layoutOperatorName`
+    // does without them (KaTeX operatorname.ts).
+    let (baseBox, slant): (LayoutBox, Double) =
+        if case let .operatorName(b, _, _, _) = baseNode.kind {
+            (layoutOperatorName(b, options), 0)
+        } else {
+            buildOpBase(name, symbol, body, options)
+        }
     // baseShift only applies to symbol operators (KaTeX: base instanceof SymbolNode)
     let baseShift =
         symbol && !suppressBaseShift ? computeOpBaseShift(baseBox, options) : 0.0
