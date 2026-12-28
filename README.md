@@ -205,10 +205,11 @@ commands in [BENCHMARKS.md](BENCHMARKS.md):
   (see “Provenance” in [BENCHMARKS.md](BENCHMARKS.md)) renders a tag in math
   italic and draws only a number's first digit, wraps an overflowing `\char`
   literal onto a valid code point where SwaTex rejects it, frames `\fbox` in
-  black rather than the formula color, and lends a multi-glyph base's last
+  black rather than the formula color, lends a multi-glyph base's last
   italic correction to its subscript (where SwaTex takes one only from a
-  symbol base, as KaTeX does, keeping it for `\oiint` / `\oiiint`); RaTeX
-  fixed all six upstream after our fixtures were cut.
+  symbol base, as KaTeX does, keeping it for `\oiint` / `\oiiint`), and sets
+  `\operatorname*` with a limit in math italic; RaTeX fixed all six upstream
+  after our fixtures were cut.
 - `\begin{alignat}{N}` bounds `N` at 256 (a deliberate divergence: KaTeX
   and RaTeX leave it unbounded, where a hostile count hangs the process).
   Deeply nested input is guarded the same way (recursion count + stack

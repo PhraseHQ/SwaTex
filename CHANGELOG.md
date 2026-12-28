@@ -7,6 +7,15 @@
   natural widths of automatically inserted medium and thick inter-atom
   gaps. Default spacing, tight math styles, and explicit skips are unchanged.
 
+### Fixed
+- `\operatorname*` and `\operatornamewithlimits` with a limit above or below
+  render upright, as they already did without a limit and as KaTeX does. They
+  came out in math italic. The same goes for everything that expands to them:
+  `\argmax`, `\argmin`, `\limsup`, `\liminf`, `\injlim`, `\projlim` and
+  operators declared with `\DeclareMathOperator*`. RaTeX fixed the same bug
+  upstream in `7640c780`, after the golden fixtures were cut; the six affected
+  fixtures hold the new values and are listed in `ratex_divergences.json`.
+
 ## 0.6.0 — 2026-11-08
 
 Correctness release. Array layout now resolves every column and vertical

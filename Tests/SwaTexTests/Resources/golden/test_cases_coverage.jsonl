@@ -288,10 +288,10 @@
 {"box":{"depth":0.25,"height":0.75,"width":5.12883},"displayList":{"depth":0.25,"height":0.75,"itemCount":7,"width":5.12883},"input":"a \\pmod{n}"}
 {"box":{"depth":0.0,"height":0.69444,"width":4.35105},"displayList":{"depth":0.0,"height":0.69444,"itemCount":5,"width":4.35105},"input":"a \\mod n"}
 {"box":{"depth":0.25,"height":0.75,"width":2.65487},"displayList":{"depth":0.25,"height":0.75,"itemCount":6,"width":2.65487},"input":"\\operatorname{foo}(x)"}
-{"box":{"depth":0.97444,"height":0.75,"width":5.61172},"displayList":{"depth":0.97444,"height":0.75,"itemCount":11,"width":5.61172},"input":"\\operatorname*{argmax}_x f(x)"}
-{"box":{"depth":0.97444,"height":0.75,"width":5.45634},"displayList":{"depth":0.97444,"height":0.75,"itemCount":11,"width":5.45634},"input":"\\operatornamewithlimits{argmin}_x f(x)"}
+{"box":{"depth":0.97444,"height":0.75,"width":5.366},"displayList":{"depth":0.97444,"height":0.75,"itemCount":11,"width":5.366},"input":"\\operatorname*{argmax}_x f(x)"}
+{"box":{"depth":0.97444,"height":0.75,"width":5.17156},"displayList":{"depth":0.97444,"height":0.75,"itemCount":11,"width":5.17156},"input":"\\operatornamewithlimits{argmin}_x f(x)"}
 {"box":{"depth":0.79711,"height":0.75,"width":3.56328},"displayList":{"depth":0.79711,"height":0.75,"itemCount":10,"width":3.56328},"input":"\\lim_{x \\to 0} f(x)"}
-{"box":{"depth":0.97444,"height":0.69444,"width":4.45994},"displayList":{"depth":0.97444,"height":0.69444,"itemCount":9,"width":4.45994},"input":"\\limsup_n x_n"}
+{"box":{"depth":0.97444,"height":0.69444,"width":4.26949},"displayList":{"depth":0.97444,"height":0.69444,"itemCount":9,"width":4.26949},"input":"\\limsup_n x_n"}
 {"box":{"depth":0.96,"height":0.69444,"width":2.59726},"displayList":{"depth":0.96,"height":0.69444,"itemCount":7,"width":2.59726},"input":"\\varliminf_n x_n"}
 {"box":{"depth":1.562,"height":0.69444,"width":2.59726},"displayList":{"depth":1.562,"height":0.69444,"itemCount":7,"width":2.59726},"input":"\\varinjlim_n x_n"}
 {"box":{"depth":0.59971,"height":1.10429,"width":3.65941},"displayList":{"depth":0.59971,"height":1.10429,"itemCount":7,"width":3.65941},"input":"\\sum\\nolimits_{i=1}^n x_i"}
@@ -785,7 +785,7 @@
 {"box":{"depth":0.25,"height":0.75,"width":2.5771},"displayList":{"depth":0.25,"height":0.75,"itemCount":6,"width":2.5771},"input":"\\operatorname{sin}(x)"}
 {"box":{"depth":0.25,"height":0.75,"width":2.40487},"displayList":{"depth":0.25,"height":0.75,"itemCount":5,"width":2.40487},"input":"\\operatorname{a b}(x)"}
 {"box":{"depth":0.25,"height":0.75,"width":3.29376},"displayList":{"depth":0.25,"height":0.75,"itemCount":6,"width":3.29376},"input":"\\operatorname{a\\,b\\;c}(x)"}
-{"box":{"depth":0.78,"height":0.43056,"width":1.97813},"displayList":{"depth":0.78,"height":0.43056,"itemCount":4,"width":1.97813},"input":"\\operatorname*{max}_a"}
+{"box":{"depth":0.78,"height":0.43056,"width":1.86112},"displayList":{"depth":0.78,"height":0.43056,"itemCount":4,"width":1.86112},"input":"\\operatorname*{max}_a"}
 {"error":true,"input":"\\sideset{^a}{}\\prod","message":"ParseError at position 0: Undefined control sequence: \\sideset"}
 {"error":true,"input":"\\sideset{}{^b}\\bigcup","message":"ParseError at position 0: Undefined control sequence: \\sideset"}
 {"box":{"depth":0.19444,"height":0.89911,"width":3.58937},"displayList":{"depth":0.19444,"height":0.89911,"itemCount":6,"width":3.58937},"input":"x\\mathrel{\\mathop{=}^{def}}y"}

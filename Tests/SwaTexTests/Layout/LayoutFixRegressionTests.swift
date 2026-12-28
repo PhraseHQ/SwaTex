@@ -473,4 +473,27 @@ struct LayoutFixRegressionTests {
         let subX = try #require(glyphs(withSub).first { $0.char == code }?.x)
         #expect(subX < baseOnly.width - 1e-6, "italic correction must pull the subscript back")
     }
+
+    /// `\operatorname*` (and `\limsup`, `\liminf`, `\injlim`, `\projlim`, which
+    /// expand to it) keeps its upright letters when a limit is set above or
+    /// below it. RaTeX laid the body out as an ordinary math expression there,
+    /// in math italic; fixed upstream in 7640c780.
+    @Test(arguments: [
+        (#"\operatorname*{argmax}_x"#, 6), (#"\operatorname*{argmax}^x"#, 6),
+        (#"\operatornamewithlimits{argmin}_x"#, 6), (#"\limsup_n"#, 6), (#"\liminf_n"#, 6),
+    ])
+    func anOperatorNameWithLimitsStaysUpright(_ latex: String, _ letters: Int) throws {
+        let fonts = try displayList(latex).items.compactMap { item -> String? in
+            if case let .glyphPath(_, _, scale, font, _, _) = item, scale == 1 { return font }
+            return nil
+        }
+        #expect(fonts == Array(repeating: FontId.mainRegular.rawValue, count: letters))
+    }
+
+    /// A limit narrower than the name does not change its width.
+    @Test func anOperatorNameWithLimitsIsAsWideAsWithout() throws {
+        let plain = try displayList(#"\operatorname*{argmax}"#)
+        let withLimit = try displayList(#"\operatorname*{argmax}_x"#)
+        #expect(abs(withLimit.width - plain.width) < 1e-6)
+    }
 }
