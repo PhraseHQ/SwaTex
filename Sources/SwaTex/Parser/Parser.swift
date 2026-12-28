@@ -12,7 +12,7 @@ private func isEndOfExpression(_ text: String) -> Bool {
     }
 }
 
-private let maxRecursionDepth = 512
+let maxRecursionDepth = 512
 
 /// The LaTeX parser. Converts a token stream into a ParseNode AST.
 ///
@@ -40,6 +40,10 @@ public final class Parser {
     // as MacroExpander's hot properties).
     @exclusivity(unchecked) private var nextToken: Token?
     var equationCounter = 0
+
+    // A proof is assembled iteratively but consumed and destroyed recursively.
+    // Count inferences across nested proof environments as well.
+    var remainingProofInferences = maxRecursionDepth - 1
 
     public init(_ input: String) {
         self.mode = .math
@@ -116,9 +120,8 @@ public final class Parser {
         // stacks (512 KB cooperative/test threads, larger debug frames) —
         // an input that passes the count guard could otherwise SIGBUS the
         // process before ever reaching level 512. See StackGuard.swift.
-        if recursionDepth > maxRecursionDepth || !stackHasHeadroom(above: stackFloor) {
-            throw ParseError.recursionLimitExceeded
-        }
+        guard recursionDepth <= maxRecursionDepth else { throw ParseError.recursionLimitExceeded }
+        guard stackHasHeadroom(above: stackFloor) else { throw ParseError.insufficientStack }
         return try parseExpressionImpl(
             breakOnInfix: breakOnInfix, breakOnTokenText: breakOnTokenText)
     }
@@ -717,6 +720,7 @@ public final class Parser {
         let unit = m.unit
 
         let number = Double(sign + magnitude) ?? 0
+        guard number.isFinite else { throw ParseError("Invalid size", token: res) }
 
         if !isValidUnit(unit) {
             throw ParseError("Invalid unit: '\(unit)'", token: res)
@@ -934,6 +938,16 @@ public final class Parser {
         }
 
         let loc = SourceLocation.range(nucleus.loc, nucleus.loc)
+
+        // ARC tears down the indirect nodes recursively, even if layout
+        // stopped early. Bound the chain before wrapping any nodes. Keep
+        // the supported 1500-mark case on large stacks.
+        let marks = chars.count - splitIdx - 1
+        guard marks + recursionDepth <= 1536 else { throw ParseError.recursionLimitExceeded }
+        // Reserve 192 bytes per mark for recursive release, in addition
+        // to the parser's normal stack headroom.
+        guard stackHasHeadroom(above: stackFloor + UInt(marks * 192))
+        else { throw ParseError.insufficientStack }
 
         // Base: everything before the combining marks
         var baseStr = String(String.UnicodeScalarView(chars[...splitIdx]))

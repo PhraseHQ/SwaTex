@@ -64,7 +64,7 @@ Swift Package Manager. In `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/PhraseHQ/SwaTex.git", from: "0.6.0")
+    .package(url: "https://github.com/PhraseHQ/SwaTex.git", from: "0.6.1")
 ]
 ```
 
@@ -124,6 +124,32 @@ let list = try SwaTexEngine.displayList(for: #"x^2 + y^2 = z^2"#)
 // SVG string
 let svg = SVGRenderer().render(list)
 ```
+
+### Rendering limits
+
+`SwaTexEngine.displayList` throws `ParseError` when a formula exceeds a
+resource limit. Batch calls report failures per formula. If a layout or
+display walk runs low on stack space, check `list.truncated` before using
+the partial result. The nonthrowing `toDisplayList` also returns an empty
+list with this flag set when conversion exceeds its budget.
+
+| Stage | Limit per formula |
+|---|---|
+| Macros | 1,000 expansion steps including fully expanded definition tokens, plus a separate budget of 65,536 intermediate token copies |
+| Chemistry | 64 nested calls and 64 KiB each for cumulative machine input and intermediate TeX output |
+| Trees | 512 parser levels, 511 proof inferences and 1,536 combining marks including surrounding parser depth. Available stack space can lower these limits |
+| Display | 65,536 drawing items, 262,144 box visits and 262,144 path commands. Width, ascent and depth each have a magnitude limit of 1,048,576 em |
+| Bitmap | 32,768 pixels per side and 16,777,216 pixels total, after rounding up at the requested scale |
+
+Vertical rules that would require more than 10,000 dashes draw as a
+solid rule. Oversized bitmaps return `nil` from `ImageRenderer`.
+`SwaTexView` reports a size error through `onError` and uses its 1 × 1
+point fallback. These limits apply independently to each formula.
+
+For large, uneven matrices and CD diagrams, iterate over
+`ArrayLayout.compactRows` to skip missing trailing cells. Reading
+`ArrayLayout.cells` materializes the full rectangular grid with empty
+placeholders. If you need this grid, read it once before iterating.
 
 ## Architecture
 
@@ -210,10 +236,8 @@ commands in [BENCHMARKS.md](BENCHMARKS.md):
   symbol base, as KaTeX does, keeping it for `\oiint` / `\oiiint`), and sets
   `\operatorname*` with a limit in math italic; RaTeX fixed all six upstream
   after our fixtures were cut.
-- `\begin{alignat}{N}` bounds `N` at 256 (a deliberate divergence: KaTeX
-  and RaTeX leave it unbounded, where a hostile count hangs the process).
-  Deeply nested input is guarded the same way (recursion count + stack
-  headroom → parse error, never a crash).
+- `\begin{alignat}{N}` bounds `N` at 256. See also
+  [rendering limits](#rendering-limits) for deep or very large formulas.
 - Zero-redraw scrolling on macOS requires a layer-backed host hierarchy
   (`wantsLayer` — the default in modern AppKit apps).
 - Native Apple platforms only: no React Native / Flutter / Web wrappers.
@@ -230,7 +254,7 @@ swift run SwaTexDemo   # interactive gallery: formulas, styles, sizes (macOS)
 swift test
 ```
 
-The suite ports RaTeX's Rust tests: lexer/token, symbol/metrics tables, parser spec (KaTeX katex-spec.ts–derived), environments, mhchem, layout primitives, KaTeX SVG geometry, and renderer smoke tests. Cross-engine layout parity is checked with `scripts/diff_layout.py`, which diffs `LayoutDump` against RaTeX's `ratex-layout` binary over the 1000+-formula golden corpus. It reads `Tests/SwaTexTests/Resources/golden/ratex_divergences.json` — the deliberate KaTeX-correct divergences, with a reason each — so it reports a regression apart from an expected difference, and exits non-zero only on the former.
+The suite ports RaTeX's Rust tests: lexer/token, symbol/metrics tables, parser spec (KaTeX katex-spec.ts–derived), environments, mhchem, layout primitives, KaTeX SVG geometry, and renderer smoke tests. Cross-engine layout parity is checked with `scripts/diff_layout.py`, which diffs `LayoutDump` against RaTeX's `ratex-layout` binary over the 2 541-formula golden corpus. It reads `Tests/SwaTexTests/Resources/golden/ratex_divergences.json` — the deliberate KaTeX-correct divergences, with a reason each — so it reports a regression apart from an expected difference, and exits non-zero only on the former.
 
 ## Who's behind SwaTex
 

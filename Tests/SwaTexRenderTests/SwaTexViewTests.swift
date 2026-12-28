@@ -34,6 +34,43 @@
             #expect(view.intrinsicContentSize.height < displayHeight)
         }
 
+        @Test func excessiveSizeDoesNotReachTheLayer() {
+            let view = SwaTexView(frame: .zero)
+            var received: ParseError?
+            view.onError = { received = $0 }
+            view.latex = #"\rule{1em}{1000em}"#
+            #expect(view.intrinsicContentSize == CGSize(width: 1, height: 1))
+            #expect(received != nil)
+            view.updateLayer()
+            #expect(view.rasterizationCount == 0)
+            view.latex = "x"
+            #expect(view.intrinsicContentSize.width > 1)
+        }
+
+        private final class ScaleWindow: NSWindow {
+            var scale: CGFloat = 1
+            override var backingScaleFactor: CGFloat { scale }
+        }
+
+        @Test func switchingDisplaysRechecksThePixelLimit() {
+            let window = ScaleWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                styleMask: .borderless, backing: .buffered, defer: false)
+            let view = SwaTexView(frame: .zero)
+            window.contentView?.addSubview(view)
+            view.latex = #"\rule{1em}{1000em}"#
+            let valid = view.intrinsicContentSize
+            #expect(valid.height > 16_384)
+            window.scale = 2
+            view.viewDidChangeBackingProperties()
+            #expect(view.intrinsicContentSize == CGSize(width: 1, height: 1))
+            view.updateLayer()
+            #expect(view.rasterizationCount == 0)
+            window.scale = 1
+            view.viewDidChangeBackingProperties()
+            #expect(view.intrinsicContentSize == valid)
+        }
+
         @Test func errorCallbackFires() {
             let view = SwaTexView(frame: .zero)
             var received: ParseError?
@@ -74,5 +111,22 @@
             }
             #expect(ink > 20, "expected rendered ink, found \(ink) samples")
         }
+    }
+#elseif canImport(UIKit) && !os(watchOS)
+    import Testing
+    import UIKit
+
+    @testable import SwaTexRender
+
+    @Test @MainActor func contentScaleRechecksThePixelLimit() {
+        let view = SwaTexView(frame: .zero)
+        view.latex = #"\rule{1em}{1000em}"#
+        view.contentScaleFactor = 1
+        let valid = view.intrinsicContentSize
+        #expect(valid.height > 16_384)
+        view.contentScaleFactor = 2
+        #expect(view.intrinsicContentSize == CGSize(width: 1, height: 1))
+        view.contentScaleFactor = 1
+        #expect(view.intrinsicContentSize == valid)
     }
 #endif

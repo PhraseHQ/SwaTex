@@ -189,7 +189,7 @@ func makeTallSvgDelim(
     let botM = FontId.size4Regular.metrics(forChar: botC).map(heightDepth) ?? 0.0
     let minH = topM + botM
     let midEm = max(heightTotal - minH, 0.0)
-    let midTh = Int((midEm * 1000.0).rounded())
+    guard let midTh = svgThousandths(midEm) else { return .degradedBox }
 
     let d = tallDelimSvgPath(label, midTh: midTh)
     let raw = parseSvgPathData(d)

@@ -104,8 +104,8 @@ public final class FormulaCache: Sendable {
 
     /// Look up or compute the display list for a formula.
     ///
-    /// Errors are cached too: a formula that fails to parse fails identically
-    /// on every attempt, so retry work is pointless.
+    /// Deterministic errors are cached too. Stack exhaustion depends on
+    /// the calling thread, so the next caller gets a fresh attempt.
     func displayList(
         latex: String, style: MathStyle, color: Color
     ) throws(ParseError) -> DisplayList {
@@ -178,17 +178,13 @@ public final class FormulaCache: Sendable {
 
             storage.withLock { s in
                 s.computes += 1
-                // A stack-degraded partial render is thread-dependent: a later
-                // caller on a bigger stack would render it fully. Never persist
-                // it — followers of THIS flight still receive it, but the cache
-                // won't serve the mutilated list to unrelated callers.
-                let isTruncated: Bool
-                if case .success(let dl) = result {
-                    isTruncated = dl.truncated
-                } else {
-                    isTruncated = false
-                }
-                if !isTruncated {
+                // Share stack-dependent results with this flight only.
+                let shouldCache =
+                    switch result {
+                    case .success(let list): !list.truncated
+                    case .failure(let error): !error.isStackDependent
+                    }
+                if shouldCache {
                     if s.entries.count >= capacity {
                         // Amortized eviction: drop the least-recently-used quarter
                         // in one pass instead of tracking a linked list per access.
@@ -208,13 +204,7 @@ public final class FormulaCache: Sendable {
 
     private static func compute(_ key: Key) -> Result<DisplayList, ParseError> {
         Result { () throws(ParseError) -> DisplayList in
-            let nodes = try parseLaTeX(key.latex)
-            let box = layout(
-                nodes, options: LayoutOptions(style: key.style, color: key.color))
-            // `truncated` covers BOTH degradation stages: layout-stage drops
-            // travel in the box tree as `.degraded` markers and emission
-            // converts them (plus its own drops) into the flag.
-            return toDisplayList(box)
+            try SwaTexEngine.displayList(for: key.latex, style: key.style, color: key.color)
         }
     }
 }

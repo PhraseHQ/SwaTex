@@ -117,23 +117,26 @@ func layoutCancel(_ label: String, _ body: ParseNode, _ options: LayoutOptions) 
     // Path coordinates: y=0 at baseline, y<0 above (height), y>0 below (depth).
     // \cancel  = "/" diagonal: bottom-left → top-right
     // \bcancel = "\" diagonal: top-left → bottom-right
+    // Keep zero coordinates positive in serialized unit-scale paths.
+    let left = 0.0 - hPad
+    let top = 0.0 - h - vPad
     let commands: [PathCommand]
     switch label {
     case "\\cancel":
         commands = [
-            .moveTo(x: -hPad, y: d + vPad),  // bottom-left
-            .lineTo(x: w + hPad, y: -h - vPad),  // top-right
+            .moveTo(x: left, y: d + vPad),  // bottom-left
+            .lineTo(x: w + hPad, y: top),  // top-right
         ]
     case "\\bcancel":
         commands = [
-            .moveTo(x: -hPad, y: -h - vPad),  // top-left
+            .moveTo(x: left, y: top),  // top-left
             .lineTo(x: w + hPad, y: d + vPad),  // bottom-right
         ]
     case "\\xcancel":
         commands = [
-            .moveTo(x: -hPad, y: d + vPad),
-            .lineTo(x: w + hPad, y: -h - vPad),
-            .moveTo(x: -hPad, y: -h - vPad),
+            .moveTo(x: left, y: d + vPad),
+            .lineTo(x: w + hPad, y: top),
+            .moveTo(x: left, y: top),
             .lineTo(x: w + hPad, y: d + vPad),
         ]
     case "\\sout":
@@ -449,7 +452,7 @@ func layoutTextcircled(_ bodyBox: LayoutBox, _ options: LayoutOptions) -> Layout
 
     // Build a circle path using cubic Bezier approximation
     let cx = radius
-    let cy = -(bodyBox.height - totalH / 2.0)  // center at vertical center of content
+    let cy = totalH / 2.0 - bodyBox.height  // center at vertical center of content
     let k = 0.5523  // cubic Bezier approximation of circle: 4*(sqrt(2)-1)/3
     let r = radius
 

@@ -62,6 +62,38 @@ struct DisplayListRendererTests {
             width: 1.2, height: 1.0, depth: 0.4)
     }
 
+    @Test func invalidRasterSizesReturnNil() {
+        for list in [
+            DisplayList(width: .infinity, height: 1),
+            DisplayList(width: -.infinity, height: 1),
+            DisplayList(width: 1, height: 1, depth: -.infinity),
+            DisplayList(width: 1, height: .nan),
+            DisplayList(width: 1, height: 1e18),
+            DisplayList(width: 500, height: 1),
+            DisplayList(width: 60, height: 60),
+        ] {
+            #expect(ImageRenderer.image(for: list) == nil)
+            #expect(ImageRenderer.png(for: list) == nil)
+        }
+        for scale in [CGFloat.nan, .infinity, -1, 0] {
+            #expect(ImageRenderer.image(for: sampleList, displayScale: scale) == nil)
+            #expect(ImageRenderer.png(for: sampleList, displayScale: scale) == nil)
+        }
+    }
+
+    @Test func pixelBudgetChecksRoundedSize() {
+        let m = RenderMetrics(width: 2048, height: 2048, baseline: 1)
+        #expect(m.pixelSize(at: 2)?.width == 4096)
+        #expect(m.pixelSize(at: 2.0001) == nil)
+        #expect(RenderMetrics(width: 32_768, height: 1, baseline: 0).pixelSize(at: 1) != nil)
+        #expect(RenderMetrics(width: 32_769, height: 1, baseline: 0).pixelSize(at: 1) == nil)
+    }
+
+    @Test func pngBatchIsolatesOversizeImages() async {
+        let results = await ImageRenderer.pngs(for: ["x", #"\rule{1em}{1000em}"#, "y"])
+        #expect(results.map { $0 != nil } == [true, false, true])
+    }
+
     @Test func metricsComputation() {
         let m = DisplayListRenderer.metrics(
             for: sampleList, options: RenderOptions(fontSize: 40, padding: 8))

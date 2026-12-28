@@ -4,41 +4,56 @@
 
 import Foundation
 
-enum MhChemTexify {
-    static func go(_ input: [MhChemValue], isInner: Bool) throws(MhChemError) -> String {
+struct MhChemTexify {
+    private let budget: MhChemBudget
+
+    static func go(
+        _ input: [MhChemValue], isInner: Bool, budget: MhChemBudget = MhChemBudget()
+    ) throws(MhChemError) -> String {
+        try Self(budget: budget).render(input, isInner: isInner)
+    }
+
+    private func render(_ input: [MhChemValue], isInner: Bool) throws(MhChemError) -> String {
+        guard !input.isEmpty else { return "" }
+        try budget.enter()
+        defer { budget.leave() }
         var res = ""
         var cee = false
         for inputi in input {
+            let piece: String
             switch inputi {
             case .string(let s):
-                res += s
+                piece = s
             default:
                 if typeStr(inputi) == "1st-level escape" {
                     cee = true
                 }
-                res += try go2(inputi)
+                piece = try go2(inputi)
             }
+            try budget.chargeOutput(piece.utf8.count)
+            res += piece
         }
         if !isInner && !cee && !res.isEmpty {
+            try budget.chargeOutput(2)
             res = "{\(res)}"
         }
         return res
     }
 
-    private static func arrInner(_ v: MhChemValue, _ key: String) throws(MhChemError) -> String {
+    private func arrInner(_ v: MhChemValue, _ key: String) throws(MhChemError) -> String {
         let sl = v[key]?.asArray ?? []
-        return try go(sl, isInner: true)
+        return try render(sl, isInner: true)
     }
 
-    private static func typeStr(_ v: MhChemValue) -> String? {
+    private func typeStr(_ v: MhChemValue) -> String? {
         v["type_"]?.asString
     }
 
-    private static func str(_ buf: MhChemValue, _ key: String) -> String {
+    private func str(_ buf: MhChemValue, _ key: String) -> String {
         buf[key]?.asString ?? ""
     }
 
-    private static func go2(_ buf: MhChemValue) throws(MhChemError) -> String {
+    private func go2(_ buf: MhChemValue) throws(MhChemError) -> String {
         guard let typ = typeStr(buf) else {
             throw MhChemError.msg("texify: missing type_")
         }
@@ -232,7 +247,7 @@ enum MhChemTexify {
         }
     }
 
-    private static func getArrow(_ a: String) throws(MhChemError) -> String {
+    private func getArrow(_ a: String) throws(MhChemError) -> String {
         switch a {
         case "->", "\u{2192}", "\u{27f6}":
             return "rightarrow"
@@ -253,7 +268,7 @@ enum MhChemTexify {
         }
     }
 
-    private static func getBond(_ a: String) -> String? {
+    private func getBond(_ a: String) -> String? {
         switch a {
         case "-", "1":
             return "{-}"
@@ -291,7 +306,7 @@ enum MhChemTexify {
         }
     }
 
-    private static func getOperator(_ a: String) -> String? {
+    private func getOperator(_ a: String) -> String? {
         switch a {
         case "+":
             return " {}+{} "

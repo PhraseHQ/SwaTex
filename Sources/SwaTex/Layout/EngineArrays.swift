@@ -119,7 +119,9 @@ func layoutArray(
 
     for row in body {
         var rowBoxes: [LayoutBox] = []
-        rowBoxes.reserveCapacity(numCols)
+        // Column positions come from the shared track. Absent trailing
+        // cells need neither storage nor an emission visit.
+        rowBoxes.reserveCapacity(row.count)
         var rh = arstrutH
         var rd = arstrutD
 
@@ -133,11 +135,6 @@ func layoutArray(
                 colWidths[c] = max(colWidths[c], cellBox.width)
             }
             rowBoxes.append(cellBox)
-        }
-
-        // Pad missing columns
-        while rowBoxes.count < numCols {
-            rowBoxes.append(.empty)
         }
 
         if addJot {
@@ -240,7 +237,8 @@ func layoutArray(
                 tagGapEm: tagGapEm,
                 tagColWidth: tagColWidth,
                 rowTags: rowTagBoxes,
-                tagsLeft: tagsLeft)),
+                tagsLeft: tagsLeft
+            ).paddingMissingCells()),
         color: options.color)
 }
 

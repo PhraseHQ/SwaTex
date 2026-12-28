@@ -497,7 +497,9 @@ func layoutCD(_ body: [[ParseNode]], _ options: LayoutOptions) -> LayoutBox {
 
     for (r, row) in body.enumerated() {
         var rowBoxes: [LayoutBox] = []
-        rowBoxes.reserveCapacity(numCols)
+        // Column positions come from the shared track. Absent trailing
+        // cells need neither storage nor an emission visit.
+        rowBoxes.reserveCapacity(row.count)
 
         for (c, cell) in row.enumerated() {
             let cbox: LayoutBox
@@ -526,10 +528,6 @@ func layoutCD(_ body: [[ParseNode]], _ options: LayoutOptions) -> LayoutBox {
             rowBoxes.append(cbox)
         }
 
-        // Pad missing columns
-        while rowBoxes.count < numCols {
-            rowBoxes.append(.empty)
-        }
         cellBoxes.append(rowBoxes)
     }
 
@@ -637,7 +635,8 @@ func layoutCD(_ body: [[ParseNode]], _ options: LayoutOptions) -> LayoutBox {
                 tagGapEm: 0.0,
                 tagColWidth: 0.0,
                 rowTags: [LayoutBox?](repeating: nil, count: numRows),
-                tagsLeft: false)),
+                tagsLeft: false
+            ).paddingMissingCells()),
         color: options.color)
 }
 
@@ -680,14 +679,19 @@ private func layoutProofCellContent(
 }
 
 func layoutProofTree(_ tree: ProofBranch, _ options: LayoutOptions) -> LayoutBox {
-    let laid = layoutProofBranch(tree, options)
+    guard let laid = layoutProofBranch(tree, options) else { return .degradedBox }
     return LayoutBox(
         width: laid.width, height: laid.height, depth: laid.depth,
         content: .proofTree(children: laid.children, rules: laid.rules),
         color: options.color)
 }
 
-private func layoutProofBranch(_ tree: ProofBranch, _ options: LayoutOptions) -> ProofTreeLayout {
+private func layoutProofBranch(
+    _ tree: ProofBranch, _ options: LayoutOptions, depth: Int = 1
+) -> ProofTreeLayout? {
+    guard depth <= maxRecursionDepth, stackHasHeadroom(above: options.stackFloor) else {
+        return nil
+    }
     let metrics = options.metrics
     let ruleThickness = max(metrics.defaultRuleThickness * 2.0, 0.08)
     // Bussproofs spacing constants (in em).
@@ -716,7 +720,12 @@ private func layoutProofBranch(_ tree: ProofBranch, _ options: LayoutOptions) ->
             rules: [])
     }
 
-    let premiseLayouts = tree.premises.map { layoutProofBranch($0, options) }
+    var premiseLayouts: [ProofTreeLayout] = []
+    premiseLayouts.reserveCapacity(tree.premises.count)
+    for premise in tree.premises {
+        guard let laid = layoutProofBranch(premise, options, depth: depth + 1) else { return nil }
+        premiseLayouts.append(laid)
+    }
 
     let premiseWidth =
         premiseLayouts.map(\.width).reduce(0.0, +)

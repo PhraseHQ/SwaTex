@@ -9,9 +9,9 @@ public struct DisplayList: Sendable, Codable {
     public var height: Double
     /// Depth below the baseline, in em.
     public var depth: Double
-    /// True when emission dropped a subtree to avoid stack exhaustion:
-    /// `width`/`height`/`depth` still describe the complete formula, but
-    /// `items` are partial. Excluded from the wire format (RaTeX parity).
+    /// True for incomplete output. A stack guard can drop subtrees.
+    /// Low-level conversion also sets this flag on an empty result when
+    /// the display budget is exceeded. Excluded from the wire format.
     public var truncated: Bool = false
 
     // Keep the serialized form identical to RaTeX's serde encoding:

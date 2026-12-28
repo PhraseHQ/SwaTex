@@ -8,7 +8,7 @@ numbers vary by machine; the Swift-vs-Rust ratios have been stable.
 ## 1. Engine throughput (12.5 µs/formula, 3.3× the Rust reference)
 
 The corpus is checked into this repo as the golden fixtures (2 541
-formulas, of which **123 are deliberate error cases** — error output for
+formulas, of which **126 are deliberate error cases** — error output for
 those is expected). Extract the inputs and stream them through the
 `LayoutDump` CLI:
 
@@ -23,7 +23,7 @@ for f in sorted(glob.glob('Tests/SwaTexTests/Resources/golden/*.jsonl')):
         s = json.loads(l)['input']
         if '\n' not in s:
             lines.append(s)
-open('/tmp/corpus.txt', 'w').write('\n'.join(lines))
+open('/tmp/corpus.txt', 'w').write('\n'.join(lines) + '\n')
 print(len(lines), 'formulas')
 EOF
 

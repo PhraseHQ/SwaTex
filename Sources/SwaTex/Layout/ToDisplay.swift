@@ -12,15 +12,57 @@ private let surdChar: UInt32 = 0x221A
 /// - y increases downward (screen coordinates)
 /// - The origin (0, 0) is at the top-left of the bounding box
 /// - The baseline is at y = height
+///
+/// A resource limit yields an empty, truncated list. Use SwaTexEngine
+/// to receive the corresponding parse error.
 public func toDisplayList(_ root: LayoutBox) -> DisplayList {
+    (try? checkedDisplayList(root)) ?? DisplayList(truncated: true)
+}
+
+/// Bound the walk itself, including repeated visits to shared or empty
+/// subtrees. Counting only the final items would miss both cases.
+private struct DisplayBuffer {
     var items: [DisplayItem] = []
+    var remainingBoxes = 262_144
+    var remainingCommands = 262_144
+
+    mutating func append(_ item: DisplayItem) throws(ParseError) {
+        guard items.count < 65_536 else { throw ParseError("Too many display items") }
+        items.append(item)
+    }
+
+    mutating func appendPath(
+        _ commands: [PathCommand], x: Double, y: Double, scale: Double, fill: Bool, color: Color
+    ) throws(ParseError) {
+        guard commands.count <= remainingCommands else {
+            throw ParseError("Too many path commands")
+        }
+        remainingCommands -= commands.count
+        // At unit scale, retain the memoized path's shared storage.
+        let scaled = scale == 1 ? commands : commands.scaled(by: scale)
+        try append(.path(x: x, y: y, commands: scaled, fill: fill, color: color))
+    }
+}
+
+private func checkDimensions(_ width: Double, _ height: Double, _ depth: Double) throws(ParseError)
+{
+    let maxEm = 1_048_576.0
+    guard abs(width) <= maxEm, abs(height) <= maxEm, abs(depth) <= maxEm else {
+        throw ParseError("Invalid or excessive formula dimensions")
+    }
+}
+
+func checkedDisplayList(_ root: LayoutBox) throws(ParseError) -> DisplayList {
+    try checkDimensions(root.width, root.height, root.depth)
+    var buffer = DisplayBuffer()
     let baselineY = root.height
     let floor = stackFloorAddress(headroom: minimumLayoutStackHeadroom)
     var truncated = false
-    emitBox(
-        root, x: 0.0, y: baselineY, scale: 1.0, items: &items, floor: floor,
+    try emitBox(
+        root, x: 0.0, y: baselineY, scale: 1.0, items: &buffer, floor: floor,
         depth: 1, truncated: &truncated)
 
+    var items = buffer.items
     if items.isEmpty {
         return DisplayList(
             items: items, width: root.width, height: root.height, depth: root.depth,
@@ -103,6 +145,7 @@ public func toDisplayList(_ root: LayoutBox) -> DisplayList {
         depth = maxY - height
     }
 
+    try checkDimensions(width, height, depth)
     return DisplayList(
         items: items, width: width, height: height, depth: depth, truncated: truncated)
 }
@@ -123,9 +166,21 @@ public func toDisplayList(_ root: LayoutBox) -> DisplayList {
 /// `x`, `y` are the position of the box's baseline-left corner in absolute coordinates.
 /// `scale` is the cumulative size multiplier (1.0 at root, 0.7 in script, 0.5 in scriptscript).
 private func emitBox(
-    _ lbox: LayoutBox, x: Double, y: Double, scale: Double, items: inout [DisplayItem],
+    _ box: LayoutBox, x: Double, y: Double, scale: Double, items: inout DisplayBuffer,
     floor: UInt, depth: Int, truncated: inout Bool
-) {
+) throws(ParseError) {
+    // A one-child horizontal group preserves both position and scale.
+    // Walk through it without spending another recursive stack frame.
+    var lbox = box
+    while true {
+        guard items.remainingBoxes > 0 else { throw ParseError("Too many layout boxes") }
+        items.remainingBoxes -= 1
+        guard case let .hbox(children) = lbox.content, children.count == 1 else { break }
+        lbox = children[0]
+    }
+    guard x.isFinite, y.isFinite, scale.isFinite else {
+        throw ParseError("Invalid display coordinates")
+    }
     // The emission walk recurses over the box tree, which can nest several
     // levels per input node; on a 512 KB worker thread a deeply nested (but
     // guard-passing) formula used to overflow here. Drop the subtree's items
@@ -139,7 +194,7 @@ private func emitBox(
     case .hbox(let children):
         var curX = x
         for child in children {
-            emitBox(
+            try emitBox(
                 child, x: curX, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
                 truncated: &truncated)
             curX += child.width * scale
@@ -151,7 +206,7 @@ private func emitBox(
             switch child.kind {
             case .box(let b):
                 curY += b.height * scale
-                emitBox(
+                try emitBox(
                     b, x: x + child.shift * scale, y: curY, scale: scale, items: &items,
                     floor: floor, depth: depth + 1, truncated: &truncated)
                 curY += b.depth * scale
@@ -161,7 +216,7 @@ private func emitBox(
         }
 
     case .glyph(let fontId, let charCode):
-        items.append(
+        try items.append(
             .glyphPath(
                 x: x, y: y, scale: scale,
                 font: fontId.rawValue, charCode: charCode, color: lbox.color))
@@ -169,7 +224,7 @@ private func emitBox(
     case .rule(let thickness, let raise):
         // Baseline at `y` (downward screen coords); bottom of ink is `raise` em above baseline.
         let cy = y - (raise + thickness / 2.0) * scale
-        items.append(
+        try items.append(
             .line(
                 x: x, y: cy, width: lbox.width * scale, thickness: thickness * scale,
                 color: lbox.color, dashed: false))
@@ -181,18 +236,18 @@ private func emitBox(
         let childDenomScale = scale * dSc
 
         var fracX = x + (lbox.width * scale - numer.width * childNumerScale) / 2.0
-        emitBox(
+        try emitBox(
             numer, x: fracX, y: y - numerShift * scale, scale: childNumerScale, items: &items,
             floor: floor, depth: depth + 1, truncated: &truncated)
 
         fracX = x + (lbox.width * scale - denom.width * childDenomScale) / 2.0
-        emitBox(
+        try emitBox(
             denom, x: fracX, y: y + denomShift * scale, scale: childDenomScale, items: &items,
             floor: floor, depth: depth + 1, truncated: &truncated)
 
         if barThickness > 0.0 {
             let metrics = MathConstants.forSize(0)
-            items.append(
+            try items.append(
                 .line(
                     x: x, y: y - metrics.axisHeight * scale,
                     width: lbox.width * scale, thickness: barThickness * scale,
@@ -206,7 +261,7 @@ private func emitBox(
             centerScripts
             ? x + (lbox.width - base.width) * scale / 2.0
             : x
-        emitBox(
+        try emitBox(
             base, x: baseX, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
         if let supBox = sup {
@@ -215,7 +270,7 @@ private func emitBox(
                 centerScripts
                 ? x + (lbox.width * scale - supBox.width * childScale) / 2.0
                 : baseX + (base.width + italicCorrection) * scale
-            emitBox(
+            try emitBox(
                 supBox, x: supX, y: y - supShift * scale, scale: childScale, items: &items,
                 floor: floor, depth: depth + 1, truncated: &truncated)
         }
@@ -225,7 +280,7 @@ private func emitBox(
                 centerScripts
                 ? x + (lbox.width * scale - subBox.width * childScale) / 2.0
                 : baseX + base.width * scale + subHKern * scale
-            emitBox(
+            try emitBox(
                 subBox, x: subX, y: y + subShift * scale, scale: childScale, items: &items,
                 floor: floor, depth: depth + 1, truncated: &truncated)
         }
@@ -252,7 +307,7 @@ private func emitBox(
             let toShift = 0.6 * (lbox.height - lbox.depth)
             let indexBaselineY = y - toShift * scale
             let childScale = scale * indexScale
-            emitBox(
+            try emitBox(
                 indexBox, x: surdX + (5.0 / 18.0) * scale, y: indexBaselineY,
                 scale: childScale, items: &items, floor: floor, depth: depth + 1,
                 truncated: &truncated)
@@ -263,7 +318,7 @@ private func emitBox(
             ?? (lbox.height - ruleThickness)
         let surdShift = lbox.height - ruleThickness - gh
         let surdY = y - surdShift * scale
-        items.append(
+        try items.append(
             .glyphPath(
                 x: surdX, y: surdY, scale: scale,
                 font: surdFontId.rawValue, charCode: surdChar, color: lbox.color))
@@ -271,13 +326,13 @@ private func emitBox(
         // Vinculum: a horizontal rule extending the glyph's top bar over the body.
         // Center it on the glyph's top bar position.
         let lineCenterY = surdY - gh * scale + (ruleThickness * scale) / 2.0
-        items.append(
+        try items.append(
             .line(
                 x: surdX + radicalWidth * scale, y: lineCenterY,
                 width: body.width * scale, thickness: ruleThickness * scale,
                 color: lbox.color, dashed: false))
 
-        emitBox(
+        try emitBox(
             body, x: surdX + radicalWidth * scale, y: y, scale: scale, items: &items, floor: floor,
             depth: depth + 1, truncated: &truncated)
 
@@ -285,7 +340,7 @@ private func emitBox(
         let base, let sup, let sub, let baseShift, let supKern, let subKern, let slant,
         let ss, let bs):
         let baseX = x + (lbox.width - base.width) * scale / 2.0
-        emitBox(
+        try emitBox(
             base, x: baseX, y: y + baseShift * scale, scale: scale, items: &items, floor: floor,
             depth: depth + 1, truncated: &truncated)
 
@@ -300,7 +355,7 @@ private func emitBox(
                 - (base.height - baseShift) * scale
                 - supKern * scale
                 - supBox.depth * childScale
-            emitBox(
+            try emitBox(
                 supBox, x: supX, y: supY, scale: childScale, items: &items, floor: floor,
                 depth: depth + 1, truncated: &truncated)
         }
@@ -314,19 +369,19 @@ private func emitBox(
                 + (base.depth + baseShift) * scale
                 + subKern * scale
                 + subBox.height * childScale
-            emitBox(
+            try emitBox(
                 subBox, x: subX, y: subY, scale: childScale, items: &items, floor: floor,
                 depth: depth + 1, truncated: &truncated)
         }
 
     case .accent(let base, let accent, let clearance, let skew, let isBelow, let underGapEm):
-        emitBox(
+        try emitBox(
             base, x: x, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
         if isBelow {
             let accentX = x + (base.width - accent.width) * scale / 2.0
             let accentY = y + (base.depth + underGapEm) * scale + accent.height * scale
-            emitBox(
+            try emitBox(
                 accent, x: accentX, y: accentY, scale: scale, items: &items, floor: floor,
                 depth: depth + 1, truncated: &truncated)
         } else {
@@ -346,126 +401,32 @@ private func emitBox(
                 // Simpler: shift glyph so top is at y - clearance - small_gap
                 accentY = y - clearance * scale + (accent.height - min(0.35, accent.height)) * scale
             }
-            emitBox(
+            try emitBox(
                 accent, x: accentX, y: accentY, scale: scale, items: &items, floor: floor,
                 depth: depth + 1, truncated: &truncated)
         }
 
     case .leftRight(let left, let right, let inner):
         var curX = x
-        emitBox(
+        try emitBox(
             left, x: curX, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
         curX += left.width * scale
-        emitBox(
+        try emitBox(
             inner, x: curX, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
         curX += inner.width * scale
-        emitBox(
+        try emitBox(
             right, x: curX, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
 
     case .array(let a):
-        let yTop = y - a.offset * scale
-        let arrayTotalHeight = (lbox.height + lbox.depth) * scale
-        let lineThickness = a.ruleThickness * scale
-
-        // Compute y positions of row boundaries (0 = top of array, num_rows = bottom).
-        var boundaryYs: [Double] = []
-        boundaryYs.reserveCapacity(a.cells.count + 1)
-        var curBoundary = yTop
-        boundaryYs.append(curBoundary)
-        for (rowHeight, rowDepth) in zip(a.rowHeights, a.rowDepths) {
-            curBoundary += (rowHeight + rowDepth) * scale
-            boundaryYs.append(curBoundary)
-        }
-
-        // Draw horizontal lines (hlines) before/after each row.
-        // Each entry in hlines vec is one \hline (false) or \hdashline (true).
-        // Consecutive rules are separated by double_rule_sep (= \doublerulesep = 2pt).
-        //
-        // Extra space for n > 1 hlines was already added to the layout:
-        //   - r == 0: added to row_heights[0], so lines start at boundary_ys[0] going down.
-        //   - r >= 1: added to row_depths[r-1], so lines occupy the range
-        //             [boundary_ys[r] - (n-1)*rule_step, boundary_ys[r]], above row r.
-        let ruleStep = lineThickness + a.doubleRuleSep * scale
-        for (r, hlines) in a.hlinesBeforeRow.enumerated() {
-            if r < boundaryYs.count {
-                let n = hlines.count
-                let startY =
-                    r == 0
-                    ? boundaryYs[0]
-                    : boundaryYs[r] - Double(max(n - 1, 0)) * ruleStep
-                for (i, isDashed) in hlines.enumerated() {
-                    items.append(
-                        .line(
-                            x: x, y: startY + Double(i) * ruleStep,
-                            width: a.track.width * scale, thickness: lineThickness,
-                            color: lbox.color, dashed: isDashed))
-                }
-            }
-        }
-
-        // Draw vertical column rules ('|' = solid, ':' = dashed). Their
-        // positions were resolved at layout time, so this recursive function
-        // neither re-derives them nor grows its frame doing so.
-        for rule in a.track.rules {
-            let absX = x + rule.x * scale - lineThickness / 2.0
-            if rule.isDashed {
-                // Dashed vertical line: draw segments (dash=4t, gap=4t) top to bottom.
-                let t = lineThickness
-                let dash = 4.0 * t
-                let period = 2.0 * dash
-                var curY = yTop
-                while curY < yTop + arrayTotalHeight {
-                    let segH = min(dash, yTop + arrayTotalHeight - curY)
-                    items.append(
-                        .rect(x: absX, y: curY, width: t, height: segH, color: lbox.color))
-                    curY += period
-                }
-            } else {
-                items.append(
-                    .rect(
-                        x: absX, y: yTop, width: lineThickness,
-                        height: arrayTotalHeight, color: lbox.color))
-            }
-        }
-
-        // Render cells.
-        var curY = yTop
-        for (r, row) in a.cells.enumerated() {
-            let rh = a.rowHeights[r]
-            curY += rh * scale
-            for (c, cell) in row.enumerated() {
-                let cw = a.colWidths[c]
-                let colX = x + a.track.columnXs[c] * scale
-                let align: Character = c < a.colAligns.count ? a.colAligns[c] : "c"
-                let cellX: Double
-                switch align {
-                case "l": cellX = colX
-                case "r": cellX = colX + (cw - cell.width) * scale
-                default: cellX = colX + (cw - cell.width) * scale / 2.0
-                }
-                emitBox(
-                    cell, x: cellX, y: curY, scale: scale, items: &items, floor: floor,
-                    depth: depth + 1, truncated: &truncated)
-            }
-            if a.tagColWidth > 0.0 {
-                if r < a.rowTags.count, let tb = a.rowTags[r] {
-                    // KaTeX appends the tag column after the whole grid.
-                    let tagStartEm = a.track.width + a.tagGapEm
-                    let tagX = x + tagStartEm * scale + (a.tagColWidth - tb.width) * scale
-                    emitBox(
-                        tb, x: tagX, y: curY, scale: scale, items: &items, floor: floor,
-                        depth: depth + 1, truncated: &truncated)
-                }
-            }
-            curY += a.rowDepths[r] * scale
-        }
+        try emitArray(
+            a, lbox: lbox, x: x, y: y, scale: scale, items: &items, floor: floor,
+            depth: depth, truncated: &truncated)
 
     case .svgPath(let commands, let fill):
-        let scaled = commands.scaled(by: scale)
-        items.append(.path(x: x, y: y, commands: scaled, fill: fill, color: lbox.color))
+        try items.appendPath(commands, x: x, y: y, scale: scale, fill: fill, color: lbox.color)
 
     case .framed(
         let body, let padding, let borderThickness, let hasBorder, let bgColor,
@@ -477,22 +438,23 @@ private func emitBox(
 
         // Background fill
         if let bg = bgColor {
-            items.append(.rect(x: x, y: topY, width: outerW, height: outerH + outerD, color: bg))
+            try items.append(
+                .rect(x: x, y: topY, width: outerW, height: outerH + outerD, color: bg))
         }
 
         // Border (4 sides as Rect strips)
         if hasBorder {
             let bt = borderThickness * scale
             // Top
-            items.append(.rect(x: x, y: topY, width: outerW, height: bt, color: borderColor))
+            try items.append(.rect(x: x, y: topY, width: outerW, height: bt, color: borderColor))
             // Bottom
-            items.append(
+            try items.append(
                 .rect(x: x, y: y + outerD - bt, width: outerW, height: bt, color: borderColor))
             // Left
-            items.append(
+            try items.append(
                 .rect(x: x, y: topY, width: bt, height: outerH + outerD, color: borderColor))
             // Right
-            items.append(
+            try items.append(
                 .rect(
                     x: x + outerW - bt, y: topY, width: bt, height: outerH + outerD,
                     color: borderColor))
@@ -500,44 +462,43 @@ private func emitBox(
 
         // Body content (shifted by padding + border from left baseline)
         let innerOffset = (padding + borderThickness) * scale
-        emitBox(
+        try emitBox(
             body, x: x + innerOffset, y: y, scale: scale, items: &items, floor: floor,
             depth: depth + 1, truncated: &truncated)
 
     case .raiseBox(let body, let shift):
-        emitBox(
+        try emitBox(
             body, x: x, y: y - shift * scale, scale: scale, items: &items, floor: floor,
             depth: depth + 1, truncated: &truncated)
 
     case .scaled(let body, let childScale):
-        emitBox(
+        try emitBox(
             body, x: x, y: y, scale: scale * childScale, items: &items, floor: floor,
             depth: depth + 1, truncated: &truncated)
 
     case .angl(let pathCommands, let body):
-        let scaled = pathCommands.scaled(by: scale)
-        items.append(.path(x: x, y: y, commands: scaled, fill: false, color: lbox.color))
-        emitBox(
+        try items.appendPath(pathCommands, x: x, y: y, scale: scale, fill: false, color: lbox.color)
+        try emitBox(
             body, x: x, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
 
     case .overline(let body, let ruleThickness):
-        emitBox(
+        try emitBox(
             body, x: x, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
         // Rule center is at 2.5 * rule_thickness above the body's top
         let ruleCenterY = y - (body.height + 2.5 * ruleThickness) * scale
-        items.append(
+        try items.append(
             .line(
                 x: x, y: ruleCenterY, width: lbox.width * scale,
                 thickness: ruleThickness * scale, color: lbox.color, dashed: false))
 
     case .underline(let body, let ruleThickness, let offset):
-        emitBox(
+        try emitBox(
             body, x: x, y: y, scale: scale, items: &items, floor: floor, depth: depth + 1,
             truncated: &truncated)
         let ruleCenterY = y + (body.depth + offset) * scale
-        items.append(
+        try items.append(
             .line(
                 x: x, y: ruleCenterY, width: lbox.width * scale,
                 thickness: ruleThickness * scale, color: lbox.color, dashed: false))
@@ -545,12 +506,12 @@ private func emitBox(
     case .proofTree(let children, let rules):
         let topY = y - lbox.height * scale
         for child in children {
-            emitBox(
+            try emitBox(
                 child.box, x: x + child.x * scale, y: topY + child.baselineY * scale,
                 scale: scale, items: &items, floor: floor, depth: depth + 1, truncated: &truncated)
         }
         for rule in rules {
-            items.append(
+            try items.append(
                 .line(
                     x: x + rule.x * scale, y: topY + rule.y * scale,
                     width: rule.width * scale, thickness: rule.thickness * scale,
@@ -564,6 +525,129 @@ private func emitBox(
         // A layout-stage guard already dropped this subtree; surface it
         // through the same signal as emission-stage drops.
         truncated = true
+    }
+}
+
+// Keep array bookkeeping off the recursive frame used by every box.
+private func emitArray(
+    _ a: ArrayLayout, lbox: LayoutBox, x: Double, y: Double, scale: Double,
+    items: inout DisplayBuffer, floor: UInt, depth: Int, truncated: inout Bool
+) throws(ParseError) {
+    let yTop = y - a.offset * scale
+    let arrayTotalHeight = (lbox.height + lbox.depth) * scale
+    let lineThickness = a.ruleThickness * scale
+
+    // Compute y positions of row boundaries (0 = top of array, num_rows = bottom).
+    var boundaryYs: [Double] = []
+    boundaryYs.reserveCapacity(a.compactRows.count + 1)
+    var curBoundary = yTop
+    boundaryYs.append(curBoundary)
+    for (rowHeight, rowDepth) in zip(a.rowHeights, a.rowDepths) {
+        curBoundary += (rowHeight + rowDepth) * scale
+        boundaryYs.append(curBoundary)
+    }
+
+    // Draw horizontal lines (hlines) before/after each row.
+    // Each entry in hlines vec is one \hline (false) or \hdashline (true).
+    // Consecutive rules are separated by double_rule_sep (= \doublerulesep = 2pt).
+    //
+    // Extra space for n > 1 hlines was already added to the layout:
+    //   - r == 0: added to row_heights[0], so lines start at boundary_ys[0] going down.
+    //   - r >= 1: added to row_depths[r-1], so lines occupy the range
+    //             [boundary_ys[r] - (n-1)*rule_step, boundary_ys[r]], above row r.
+    let ruleStep = lineThickness + a.doubleRuleSep * scale
+    for (r, hlines) in a.hlinesBeforeRow.enumerated() {
+        if r < boundaryYs.count {
+            let n = hlines.count
+            let startY =
+                r == 0
+                ? boundaryYs[0]
+                : boundaryYs[r] - Double(max(n - 1, 0)) * ruleStep
+            for (i, isDashed) in hlines.enumerated() {
+                try items.append(
+                    .line(
+                        x: x, y: startY + Double(i) * ruleStep,
+                        width: a.track.width * scale, thickness: lineThickness,
+                        color: lbox.color, dashed: isDashed))
+            }
+        }
+    }
+
+    // Draw vertical column rules ('|' = solid, ':' = dashed). Their
+    // positions were resolved at layout time, so this recursive function
+    // neither re-derives them nor grows its frame doing so.
+    for rule in a.track.rules {
+        let absX = x + rule.x * scale - lineThickness / 2.0
+        if rule.isDashed {
+            try emitDashes(
+                x: absX, y: yTop, thickness: lineThickness, height: arrayTotalHeight,
+                color: lbox.color, items: &items)
+        } else {
+            try items.append(
+                .rect(
+                    x: absX, y: yTop, width: lineThickness,
+                    height: arrayTotalHeight, color: lbox.color))
+        }
+    }
+
+    // Render cells.
+    var curY = yTop
+    for (r, row) in a.compactRows.enumerated() {
+        let rh = a.rowHeights[r]
+        curY += rh * scale
+        for (c, cell) in row.enumerated() {
+            let cw = a.colWidths[c]
+            let colX = x + a.track.columnXs[c] * scale
+            let align: Character = c < a.colAligns.count ? a.colAligns[c] : "c"
+            let cellX: Double
+            switch align {
+            case "l": cellX = colX
+            case "r": cellX = colX + (cw - cell.width) * scale
+            default: cellX = colX + (cw - cell.width) * scale / 2.0
+            }
+            try emitBox(
+                cell, x: cellX, y: curY, scale: scale, items: &items, floor: floor,
+                depth: depth + 1, truncated: &truncated)
+        }
+        if a.tagColWidth > 0.0 {
+            if r < a.rowTags.count, let tb = a.rowTags[r] {
+                // KaTeX appends the tag column after the whole grid.
+                let tagStartEm = a.track.width + a.tagGapEm
+                let tagX = x + tagStartEm * scale + (a.tagColWidth - tb.width) * scale
+                try emitBox(
+                    tb, x: tagX, y: curY, scale: scale, items: &items, floor: floor,
+                    depth: depth + 1, truncated: &truncated)
+            }
+        }
+        curY += a.rowDepths[r] * scale
+    }
+}
+
+/// Advance relative to the top. A tiny positive step can round away
+/// entirely if repeatedly added to a large absolute coordinate.
+private func emitDashes(
+    x: Double, y: Double, thickness: Double, height: Double,
+    color: Color, items: inout DisplayBuffer
+) throws(ParseError) {
+    guard height > 0, thickness > 0 else { return }
+    let dash = 4 * thickness
+    let period = 2 * dash
+    let count = (height / period).rounded(.up)
+    guard count <= 10_000, let n = Int(exactly: count) else {
+        // A solid rule avoids thousands of sub-pixel segments.
+        try items.append(.rect(x: x, y: y, width: thickness, height: height, color: color))
+        return
+    }
+    // Preserve the previous per-step rounding at the origin. The count
+    // bounds the loop independently of floating-point progress.
+    var offset = 0.0
+    for _ in 0..<n {
+        guard offset < height else { break }
+        try items.append(
+            .rect(
+                x: x, y: y + offset, width: thickness, height: min(dash, height - offset),
+                color: color))
+        offset += period
     }
 }
 

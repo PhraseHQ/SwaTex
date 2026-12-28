@@ -226,7 +226,39 @@ public struct ArrayTrack: Sendable {
 
 /// Layout data for a matrix/array, grouped because of its many fields.
 public struct ArrayLayout: Sendable {
-    public var cells: [[LayoutBox]]
+    /// Cells actually stored by the layout engine, without trailing placeholders.
+    /// Prefer this property when iterating large, uneven matrices.
+    public private(set) var compactRows: [[LayoutBox]]
+    private var paddedWidth = 0
+
+    /// Engine-produced grids include empty boxes for missing trailing cells.
+    /// Reading this property materializes the full rectangle for uneven rows.
+    /// Assigning a custom grid preserves its shape.
+    public var cells: [[LayoutBox]] {
+        get {
+            guard paddedWidth > 0 else { return compactRows }
+            return compactRows.map { row in
+                guard row.count < paddedWidth else { return row }
+                var padded = row
+                padded.reserveCapacity(paddedWidth)
+                padded.append(contentsOf: repeatElement(.empty, count: paddedWidth - row.count))
+                return padded
+            }
+        }
+        set {
+            compactRows = newValue
+            paddedWidth = 0
+        }
+    }
+
+    // Preserve the original grid width even if a caller later edits colWidths.
+    func paddingMissingCells() -> Self {
+        guard compactRows.contains(where: { $0.count < colWidths.count }) else { return self }
+        var grid = self
+        grid.paddedWidth = colWidths.count
+        return grid
+    }
+
     public var colWidths: [Double]
     /// Per-column alignment: "l", "c", or "r".
     public var colAligns: [Character]
@@ -259,7 +291,7 @@ public struct ArrayLayout: Sendable {
         tagGapEm: Double = 0, tagColWidth: Double = 0, rowTags: [LayoutBox?] = [],
         tagsLeft: Bool = false
     ) {
-        self.cells = cells
+        self.compactRows = cells
         self.colWidths = colWidths
         self.colAligns = colAligns
         self.rowHeights = rowHeights

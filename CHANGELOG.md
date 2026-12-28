@@ -1,20 +1,32 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 — 2026-12-28
+
+This release corrects nested font sizes and operator limits, adds optional
+math spacing controls, and bounds the work needed to render a formula.
+See the [rendering limits](https://github.com/PhraseHQ/SwaTex/blob/0.6.1/README.md#rendering-limits)
+for thresholds and error handling.
 
 ### Added
-- Opt-in `LayoutOptions.withFixedMathSpacing(mediumMu:thickMu:)` for the
-  natural widths of automatically inserted medium and thick inter-atom
-  gaps. Default spacing, tight math styles, and explicit skips are unchanged.
+- `LayoutOptions.withFixedMathSpacing(mediumMu:thickMu:)` sets the natural
+  widths of automatically inserted medium and thick gaps. Default spacing,
+  tight math styles and explicit skips are unchanged. (#3)
+- `ArrayLayout.compactRows` lets you iterate over matrix and CD rows
+  without allocating missing trailing cells. `ArrayLayout.cells` still
+  returns a rectangular grid for engine-produced layouts.
 
 ### Fixed
-- `\operatorname*` and `\operatornamewithlimits` with a limit above or below
-  render upright, as they already did without a limit and as KaTeX does. They
-  came out in math italic. The same goes for everything that expands to them:
-  `\argmax`, `\argmin`, `\limsup`, `\liminf`, `\injlim`, `\projlim` and
-  operators declared with `\DeclareMathOperator*`. RaTeX fixed the same bug
-  upstream in `7640c780`, after the golden fixtures were cut; the six affected
-  fixtures hold the new values and are listed in `ratex_divergences.json`.
+- Nested size commands such as `\Huge` and `\tiny` set absolute sizes,
+  matching KaTeX. (#4)
+- `\operatorname*` and `\operatornamewithlimits` stay upright when limits
+  appear above or below the operator. This also fixes `\argmax`,
+  `\limsup` and operators declared with `\DeclareMathOperator*`. (#6)
+- Limit macro expansion, chemistry processing and display work per formula.
+  The engine reports excessive input or output through `ParseError`.
+- Check stack space for deep proof trees and combining accents. The
+  formula cache no longer retains stack-dependent failures.
+- Bound dashed array rule segments and validate image dimensions before
+  allocating bitmaps. Views recheck the pixel limit on display-scale changes.
 
 ## 0.6.0 — 2026-11-08
 
