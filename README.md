@@ -64,7 +64,7 @@ Swift Package Manager. In `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/PhraseHQ/SwaTex.git", from: "0.6.1")
+    .package(url: "https://github.com/PhraseHQ/SwaTex.git", from: "0.6.2")
 ]
 ```
 
