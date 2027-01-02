@@ -54,12 +54,24 @@ private func checkDimensions(_ width: Double, _ height: Double, _ depth: Double)
 
 func checkedDisplayList(_ root: LayoutBox) throws(ParseError) -> DisplayList {
     try checkDimensions(root.width, root.height, root.depth)
+
+    // A leading indexed radical can put its surd to the left of the origin.
+    // Reserve that known overhang now to avoid rewriting every display item.
+    let horizontalTolerance = 0.001
+    var leadingInset = 0.0
+    if case let .hbox(children) = root.content, !children.isEmpty,
+        case let .radical(_, _, offset, _, _, _) = children[0].content,
+        offset < -horizontalTolerance
+    {
+        leadingInset = -offset
+    }
+
     var buffer = DisplayBuffer()
     let baselineY = root.height
     let floor = stackFloorAddress(headroom: minimumLayoutStackHeadroom)
     var truncated = false
     try emitBox(
-        root, x: 0.0, y: baselineY, scale: 1.0, items: &buffer, floor: floor,
+        root, x: leadingInset, y: baselineY, scale: 1.0, items: &buffer, floor: floor,
         depth: 1, truncated: &truncated)
 
     var items = buffer.items
@@ -76,7 +88,7 @@ func checkedDisplayList(_ root: LayoutBox) throws(ParseError) -> DisplayList {
     // `min_x < 0` so \mathclap under large operators does not paint off the left edge.
     let (minX, maxX, minY, maxY) = computeVisualBounds(items)
 
-    var width = root.width
+    var width = root.width + leadingInset
     var height = root.height
     var depth = root.depth
     let totalH = root.height + root.depth
@@ -97,28 +109,23 @@ func checkedDisplayList(_ root: LayoutBox) throws(ParseError) -> DisplayList {
         }
     }
 
-    // Expand horizontal dimensions when nominal width is near-zero (e.g. pure \mathllap), or when
-    // ink extends left of x=0. The latter happens for `\sum_{\mathclap{…}}`: the subscript box has
-    // zero advance but negative kerns center the ink, so the first glyph can sit at negative x.
-    // Rasterizers (PNG) clip there; shift right so all items stay in [0, width].
-    if root.width < 0.01 {
-        if minX < -0.001 {
-            let extra = -minX
-            width += extra
-            for i in items.indices {
-                items[i] = shiftItemX(items[i], dx: extra)
-            }
-        }
-        let shiftedMaxX = minX < -0.001 ? maxX - minX : maxX
-        if shiftedMaxX > width + 0.001 {
-            width = shiftedMaxX
-        }
-    } else if minX < -0.001 {
-        let extra = -minX
-        width = max(root.width + extra, maxX + extra)
+    // Other ink may extend even farther left, as in \sum_{\mathclap{…}}.
+    // Only translate the list by the overhang not already reserved above.
+    let extendsLeft = leadingInset > 0 || minX < -horizontalTolerance
+    let extra = extendsLeft ? max(0, -minX) : 0
+    if extra > 0 {
+        width += extra
         for i in items.indices {
             items[i] = shiftItemX(items[i], dx: extra)
         }
+    }
+    let shiftedMaxX = maxX + extra
+    if root.width < 0.01 {
+        if shiftedMaxX > width + horizontalTolerance {
+            width = shiftedMaxX
+        }
+    } else if extendsLeft {
+        width = max(width, shiftedMaxX)
     }
 
     // Filled SVG paths (e.g. KaTeX `tallDelim` for `\vert`) can extend slightly above y=0 from
@@ -299,16 +306,11 @@ private func emitBox(
             // inner+vlist (same height/depth as this radical box, excluding the index).
             // That aligns the root span with the sqrt body on the math baseline, then
             // shifts the glyph upward by `toShift` — not pinned to the top of the surd.
-            //
-            // Horizontal: KaTeX places the index at `\mkern 5mu` (5/18 em) from the LEFT
-            // of the surd glyph, matching `.sqrt > .root { margin-left: 5/18em }`.
-            // Using surd_x as the reference makes this scale correctly for all surd sizes
-            // and for nested radicals where each level has a different index_offset.
             let toShift = 0.6 * (lbox.height - lbox.depth)
             let indexBaselineY = y - toShift * scale
             let childScale = scale * indexScale
             try emitBox(
-                indexBox, x: surdX + (5.0 / 18.0) * scale, y: indexBaselineY,
+                indexBox, x: x + radicalIndexKern * scale, y: indexBaselineY,
                 scale: childScale, items: &items, floor: floor, depth: depth + 1,
                 truncated: &truncated)
         }

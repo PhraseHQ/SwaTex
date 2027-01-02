@@ -15,7 +15,8 @@ import Testing
 /// SwaTex's KaTeX-correct values where RaTeX shares an upstream bug. Which
 /// ones, and why, is `golden/ratex_divergences.json` — the manifest
 /// `scripts/diff_layout.py` reads and `RaTeXDivergenceTests` keeps in step
-/// with these corpora. In this corpus they are the align-family entries,
+/// with these corpora. These include indexed roots with KaTeX's 5 mu
+/// and −10 mu margins around the index, and the align-family entries,
 /// whose widths follow KaTeX: no gap inside a column pair, one \quad between
 /// pairs in `aligned`, and the ordinary thickmuskip (RaTeX caps relation
 /// spacing at 3 mu and, outside `alignat`, adds a 3 mu column gap).

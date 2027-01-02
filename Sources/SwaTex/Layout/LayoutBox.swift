@@ -110,7 +110,7 @@ public indirect enum BoxContent: Sendable {
     /// A radical (square root).
     ///
     /// - `indexOffset`: horizontal offset (in em) of the surd/body from the
-    ///   left edge when index is present.
+    ///   left edge. A narrow index can give a negative offset.
     /// - `indexScale`: `scriptscript` size relative to the surrounding math
     ///   style (for drawing the index).
     case radical(

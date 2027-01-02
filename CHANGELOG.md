@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Root indices now follow KaTeX spacing. Wide indices such as the `n+1`
+  in `a\sqrt[n+1]{x}` no longer overlap the radicand, and a single digit
+  no longer leaves an extra gap before the root sign. (#7)
+
 ## 0.6.1 — 2026-12-28
 
 This release corrects nested font sizes and operator limits, adds optional

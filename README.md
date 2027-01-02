@@ -235,7 +235,9 @@ commands in [BENCHMARKS.md](BENCHMARKS.md):
   italic correction to its subscript (where SwaTex takes one only from a
   symbol base, as KaTeX does, keeping it for `\oiint` / `\oiiint`), and sets
   `\operatorname*` with a limit in math italic; RaTeX fixed all six upstream
-  after our fixtures were cut.
+  after our fixtures were cut. Indexed roots use KaTeX's margins of
+  5 mu before the index and −10 mu after it. This removes the extra
+  space before the root sign in the RaTeX fixtures.
 - `\begin{alignat}{N}` bounds `N` at 256. See also
   [rendering limits](#rendering-limits) for deep or very large formulas.
 - Zero-redraw scrolling on macOS requires a layer-backed host hierarchy

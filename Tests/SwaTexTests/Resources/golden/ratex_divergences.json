@@ -98,6 +98,16 @@
         "\\limsup_n x_n",
         "\\operatorname*{max}_a"
       ]
+    },
+    {
+      "reason": "indexed roots use KaTeX's margins around the index",
+      "pinnedBy": "RadicalIndexTests",
+      "inputs": [
+        "\\sqrt[3]{x}",
+        "\\sqrt[3]{\\frac{\\frac{a}{b}}{\\frac{c}{d}}}",
+        "\\sqrt[n]{\\begin{matrix} a \\\\ b \\\\ c \\\\ d \\\\ e \\end{matrix}}",
+        "\\sqrt[3]{\\rule{1pt}{100pt}}"
+      ]
     }
   ]
 }

@@ -31,6 +31,7 @@ struct RaTeXDivergenceTests {
         "a \\tag renders in text mode, as KaTeX expands it": 5,
         "a subscript takes the base's italic correction only from a symbol base": 2,
         "an \\operatorname* with limits stays upright": 6,
+        "indexed roots use KaTeX's margins around the index": 4,
     ]
 
     static let corpora = ["test_cases", "test_cases_coverage"]

@@ -741,7 +741,7 @@
 {"box":{"depth":0.0,"height":0.55556,"width":0.66667},"displayList":{"depth":0.0,"height":0.55556,"itemCount":1,"width":0.66667},"input":"\\sqcap"}
 {"box":{"depth":0.0,"height":0.55556,"width":0.66667},"displayList":{"depth":0.0,"height":0.55556,"itemCount":1,"width":0.66667},"input":"\\sqcup"}
 {"box":{"depth":0.0,"height":0.675,"width":0.77778},"displayList":{"depth":0.0,"height":0.675,"itemCount":1,"width":0.77778},"input":"\\square"}
-{"box":{"depth":0.19084,"height":0.84916,"width":1.70487},"displayList":{"depth":0.19084,"height":0.84916,"itemCount":4,"width":1.70487},"input":"\\sqrt[3]{x}"}
+{"box":{"depth":0.19084,"height":0.84916,"width":1.37709},"displayList":{"depth":0.19084,"height":0.84916,"itemCount":4,"width":1.40487},"input":"\\sqrt[3]{x}"}
 {"box":{"depth":0.03517,"height":0.54986,"width":0.77778},"displayList":{"depth":0.03517,"height":0.54986,"itemCount":1,"width":0.77778},"input":"\\sqsubset"}
 {"box":{"depth":0.13597,"height":0.63597,"width":0.77778},"displayList":{"depth":0.13597,"height":0.63597,"itemCount":1,"width":0.77778},"input":"\\sqsubseteq"}
 {"box":{"depth":0.03517,"height":0.54986,"width":0.77778},"displayList":{"depth":0.03517,"height":0.54986,"itemCount":1,"width":0.77778},"input":"\\sqsupset"}

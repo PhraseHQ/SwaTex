@@ -20,6 +20,7 @@ import Testing
 /// unterminated `\verb` and `x\limits^2` are errors, `\vcenter` depths are
 /// axis-centered ink, and the align-family entries drop RaTeX's 3 mu relation
 /// cap and 3 mu column gap for one \quad between `aligned` column pairs.
+/// Indexed roots use KaTeX's 5 mu and −10 mu margins around the index.
 /// Which rows, and why, is `golden/ratex_divergences.json` — the manifest
 /// `scripts/diff_layout.py` reads and `RaTeXDivergenceTests` keeps in step
 /// with these corpora; each group names the test that pins its reason.

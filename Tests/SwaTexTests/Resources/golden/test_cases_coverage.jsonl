@@ -216,9 +216,9 @@
 {"box":{"depth":0.95003,"height":1.45,"width":2.07153},"displayList":{"depth":0.95003,"height":1.45,"itemCount":3,"width":2.07153},"input":"\\biggl\\{ x \\biggr\\}"}
 {"box":{"depth":1.25003,"height":1.75,"width":2.18265},"displayList":{"depth":1.25003,"height":1.75,"itemCount":3,"width":2.18265},"input":"\\Biggl\\langle x \\Biggr\\rangle"}
 {"box":{"depth":1.20643,"height":1.83357,"width":1.85001},"displayList":{"depth":1.20643,"height":1.83357,"itemCount":9,"width":1.85001},"input":"\\sqrt{\\frac{\\frac{a}{b}}{\\frac{c}{d}}}"}
-{"box":{"depth":1.20643,"height":1.83357,"width":2.15001},"displayList":{"depth":1.20643,"height":1.83357,"itemCount":10,"width":2.15001},"input":"\\sqrt[3]{\\frac{\\frac{a}{b}}{\\frac{c}{d}}}"}
+{"box":{"depth":1.20643,"height":1.83357,"width":1.82224},"displayList":{"depth":1.20643,"height":1.83357,"itemCount":10,"width":1.85001},"input":"\\sqrt[3]{\\frac{\\frac{a}{b}}{\\frac{c}{d}}}"}
 {"box":{"depth":2.15,"height":2.87775,"width":3.27859},"displayList":{"depth":2.168,"height":2.87775,"itemCount":8,"width":3.27859},"input":"\\sqrt{\\begin{pmatrix} a \\\\ b \\\\ c \\\\ d \\end{pmatrix}}"}
-{"box":{"depth":2.75,"height":3.47775,"width":1.87871},"displayList":{"depth":2.75,"height":3.47775,"itemCount":8,"width":1.87871},"input":"\\sqrt[n]{\\begin{matrix} a \\\\ b \\\\ c \\\\ d \\\\ e \\end{matrix}}"}
+{"box":{"depth":2.75,"height":3.47775,"width":1.55093},"displayList":{"depth":2.75,"height":3.47775,"itemCount":8,"width":1.55093},"input":"\\sqrt[n]{\\begin{matrix} a \\\\ b \\\\ c \\\\ d \\\\ e \\end{matrix}}"}
 {"box":{"depth":0.0,"height":3.22775,"width":1.1},"displayList":{"depth":0.0,"height":3.22775,"itemCount":3,"width":1.1},"input":"\\sqrt{\\rule{1pt}{30pt}}"}
 {"box":{"depth":3.25,"height":4.0,"width":1.85},"displayList":{"depth":3.268,"height":4.0,"itemCount":3,"width":1.85},"input":"\\left(\\rule{1pt}{40pt}\\right)"}
 {"box":{"depth":4.25,"height":5.0,"width":1.87778},"displayList":{"depth":4.25,"height":5.0,"itemCount":11,"width":1.87778},"input":"\\left\\{\\rule{1pt}{50pt}\\right\\}"}
@@ -742,7 +742,7 @@
 {"box":{"depth":1.25003,"height":10.0,"width":2.65556},"displayList":{"depth":1.25003,"height":10.0,"itemCount":3,"width":2.65556},"input":"\\left/\\rule{1pt}{100pt}\\right\\backslash"}
 {"box":{"depth":9.25,"height":10.0,"width":0.975},"displayList":{"depth":9.268,"height":10.0,"itemCount":2,"width":0.975},"input":"\\left.\\rule{1pt}{100pt}\\right)"}
 {"box":{"depth":0.0,"height":10.22775,"width":1.1},"displayList":{"depth":0.0,"height":10.22775,"itemCount":3,"width":1.1},"input":"\\sqrt{\\rule{1pt}{100pt}}"}
-{"box":{"depth":0.0,"height":10.22775,"width":1.4},"displayList":{"depth":0.0,"height":10.22775,"itemCount":4,"width":1.4},"input":"\\sqrt[3]{\\rule{1pt}{100pt}}"}
+{"box":{"depth":0.0,"height":10.22775,"width":1.07222},"displayList":{"depth":0.0,"height":10.22775,"itemCount":4,"width":1.1},"input":"\\sqrt[3]{\\rule{1pt}{100pt}}"}
 {"box":{"depth":0.35,"height":0.85,"width":0.52859},"displayList":{"depth":0.35,"height":0.85,"itemCount":1,"width":0.52859},"input":"\\begin{matrix} a \\\\ \\end{matrix}"}
 {"box":{"depth":0.35001,"height":0.85,"width":2.87444},"displayList":{"depth":0.35001,"height":0.85,"itemCount":4,"width":2.87444},"input":"\\begin{pmatrix} a & b \\\\ \\end{pmatrix}"}
 {"box":{"depth":0.5,"height":1.0,"width":4.56888},"displayList":{"depth":0.5,"height":1.0,"itemCount":6,"width":4.56888},"input":"\\begin{align} a &= b \\\\ \\end{align}"}

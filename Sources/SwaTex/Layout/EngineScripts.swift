@@ -256,6 +256,10 @@ func layoutSupSub(
 // Radical (square root) layout
 // ============================================================================
 
+/// KaTeX gives the index a 5mu left margin and a −10mu right margin in
+/// the radical's em. The net advance is the scaled index width minus 5mu.
+let radicalIndexKern = 5.0 / 18.0
+
 func layoutRadical(
     _ body: ParseNode, _ index: ParseNode?, _ options: LayoutOptions
 ) -> LayoutBox {
@@ -307,15 +311,13 @@ func layoutRadical(
     let height = texHeight + ruleWidth - imgShift
     let depth = imgShift > bodyBox.depth ? imgShift : bodyBox.depth
 
-    // Root index (e.g. \sqrt[3]{x}): KaTeX uses SCRIPTSCRIPT (TeX: superscript of superscript).
-    let indexKern = 0.05
     let (indexBox, indexOffset, indexScale): (LayoutBox?, Double, Double)
     if let indexNode = index {
-        let rootStyle = options.style.superscript.superscript
-        let rootOpts = options.with(style: rootStyle)
-        let idx = layoutNode(indexNode, rootOpts)
-        let indexRatio = rootStyle.sizeMultiplier / options.style.sizeMultiplier
-        (indexBox, indexOffset, indexScale) = (idx, idx.width * indexRatio + indexKern, indexRatio)
+        // KaTeX always sets the index in uncramped scriptscript style.
+        let indexStyle = MathStyle.scriptScript
+        let idx = layoutNode(indexNode, options.with(style: indexStyle))
+        let ratio = indexStyle.sizeMultiplier / options.style.sizeMultiplier
+        (indexBox, indexOffset, indexScale) = (idx, idx.width * ratio - radicalIndexKern, ratio)
     } else {
         (indexBox, indexOffset, indexScale) = (nil, 0, 1)
     }
